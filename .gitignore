@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+*.log
+.env
+.env.*
+.vercel/
+.vercel
+node_modules/

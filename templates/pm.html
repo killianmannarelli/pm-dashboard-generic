@@ -1,0 +1,3762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PM Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* "Cool slate + sage" palette — orange retired in favor of dusty steel-blue
+       and sage. --bookcloth/--kraft variable names preserved for backwards-
+       compatible references (sparklines, focus rings, hover states); only the
+       values changed. */
+    --bg-base:    #F4F6F9;
+    --surface:    #FFFFFF;
+    --border:     #E2E8F0;   /* slate-200 */
+    --border-lt:  #EEF2F7;
+    --text:       #0F1B2D;   /* deep ink-navy */
+    --text-2:     #475569;   /* slate-600 */
+    --muted:      #94A3B8;   /* slate-400 */
+    --bookcloth:  #4F7CAC;   /* dusty steel-blue (was #CC785C bookcloth orange) */
+    --kraft:      #7BA098;   /* sage             (was #D4A27F kraft) */
+    --accent-bg:  #ECF1F7;   /* slate-tinted hover/chip background */
+    --green-bg:   #DCEFE3; --green-fg: #1F5D38;
+    --amber-bg:   #FDF1E0; --amber-fg: #7A4B0F;
+    --red-bg:     #FCE7E5; --red-fg:   #7C2A24;
+    --info-bg:    #E5EFFA; --info-fg:  #1A4D80;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background:
+      radial-gradient(circle at 12% -5%, rgba(79, 124, 172, 0.10), transparent 38%),
+      radial-gradient(circle at 88% 18%, rgba(123, 160, 152, 0.10), transparent 42%),
+      radial-gradient(circle at 50% 110%, rgba(226, 232, 240, 0.70), transparent 55%),
+      var(--bg-base);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+  .mono { font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace; }
+
+  /* ─── Glass primitives ─────────────────────────────── */
+  .glass {
+    background: rgba(255, 255, 255, 0.62);
+    backdrop-filter: blur(24px) saturate(170%);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    border: 1px solid rgba(226, 232, 240, 0.7);
+    box-shadow:
+      0 1px 2px rgba(15, 23, 45, 0.04),
+      0 4px 24px rgba(15, 23, 45, 0.05);
+    border-radius: 14px;
+    transition: box-shadow .25s ease, transform .15s ease;
+  }
+  .glass:hover { box-shadow: 0 1px 2px rgba(15, 23, 45, 0.04), 0 8px 32px rgba(15, 23, 45, 0.08); }
+  .glass-strong {
+    background: rgba(255, 255, 255, 0.85);
+    /* Single blur on the outer surface; nested glass children use opaque-ish
+       backgrounds (no backdrop-filter) to avoid stacked-blur GPU cost. */
+    backdrop-filter: blur(32px) saturate(180%);
+    -webkit-backdrop-filter: blur(32px) saturate(180%);
+    border: 1px solid rgba(226, 232, 240, 0.7);
+  }
+  .glass-tinted-bookcloth {
+    background:
+      linear-gradient(135deg, rgba(79,124,172,0.06), rgba(79,124,172,0.02)),
+      rgba(255,255,255,0.65);
+    backdrop-filter: blur(24px) saturate(170%);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    border: 1px solid rgba(79,124,172,0.18);
+  }
+
+  /* ─── Tabs (frosted pills) ─────────────────────────── */
+  .tab {
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-2);
+    cursor: pointer;
+    transition: all .15s ease;
+    border: 1px solid transparent;
+    user-select: none;
+  }
+  .tab:hover {
+    background: rgba(255, 255, 255, 0.55);
+    color: var(--text);
+    border-color: rgba(232, 226, 218, 0.5);
+  }
+  .tab.active {
+    background: var(--text);
+    color: white;
+    border-color: var(--text);
+    box-shadow: 0 4px 12px rgba(15, 23, 45, 0.20);
+  }
+  .tab .count {
+    font-size: 10px;
+    opacity: 0.75;
+    margin-left: 4px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: rgba(0,0,0,0.06);
+  }
+  .tab.active .count { background: rgba(255,255,255,0.18); }
+
+  /* ─── Pills + chips ─────────────────────────────── */
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:10px; font-weight:600; letter-spacing:.02em; }
+  .qc-view-btn { background: var(--accent-bg); color: var(--text-2); border: 0; cursor: pointer; }
+  .qc-view-btn.active { background: var(--bookcloth, #6B5544); color: #fff; }
+  .badge-FAIL  { background:#FCE7E5; color:#7C2A24; }
+  .badge-MINOR { background:#FDF1E0; color:#7A4B0F; }
+  .badge-INFO  { background:#E5EFFA; color:#1A4D80; }
+  .badge-PASS  { background:#DCEFE3; color:#1F5D38; }
+  .verdict-FAIL  { color:#BF4B43; }
+  .verdict-MINOR { color:#C67A1A; }
+  .verdict-PASS  { color:#3D7A44; }
+
+  .tier-pill { display:inline-block; padding:1px 7px; border-radius:99px; font-size:10px; font-weight:600; letter-spacing:.02em; }
+  .tier-1 { background:#DCEFE3; color:#1F5D38; }
+  .tier-2 { background:#E5EFFA; color:#1A4D80; }
+  .tier-3 { background:#FDF1E0; color:#7A4B0F; }
+  .tier-lang { background:#EEF2F7; color:#475569; }
+  .tier-other { background:#EEF2F7; color:#475569; }
+  .country-pill { display:inline-block; padding:1px 5px; border-radius:4px; font-size:10px; font-family:'IBM Plex Mono', monospace; background:#EEF2F7; color:#475569; letter-spacing:.05em; }
+  .r1 { background:#FCE7E5; color:#7C2A24; }
+  .r2 { background:#FDF1E0; color:#7A4B0F; }
+  .r3 { background:#E5EFFA; color:#1A4D80; }
+  .r4 { background:#DCEFE3; color:#1F5D38; }
+  .r0 { background:#EEF2F7; color:#475569; }
+
+  /* ─── Inputs ─────────────────────────────── */
+  input[type=text], input[type=search], select {
+    background: rgba(255,255,255,0.7);
+    border: 1px solid rgba(226,232,240,0.8);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    color: var(--text);
+    transition: all .15s ease;
+  }
+  input[type=text]:focus, input[type=search]:focus, select:focus {
+    outline: none;
+    border-color: var(--bookcloth);
+    box-shadow: 0 0 0 3px rgba(79, 124, 172, 0.18);
+    background: white;
+  }
+  button.btn-primary {
+    background: var(--bookcloth);
+    color: white;
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all .15s ease;
+    box-shadow: 0 1px 2px rgba(79, 124, 172, 0.30);
+  }
+  button.btn-primary:hover {
+    background: #3F689A;
+    box-shadow: 0 4px 12px rgba(79, 124, 172, 0.40);
+    transform: translateY(-1px);
+  }
+  button.btn-ghost {
+    background: rgba(255,255,255,0.55);
+    border: 1px solid rgba(226,232,240,0.8);
+    color: var(--text-2);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all .15s ease;
+  }
+  button.btn-ghost:hover {
+    background: rgba(255,255,255,0.9);
+    color: var(--text);
+  }
+
+  /* ─── Pipeline cards ─────────────────────────────── */
+  .lcard { transition: transform .15s ease, box-shadow .25s ease; padding: 14px; }
+  .lcard:hover { transform: translateY(-2px); }
+  .lcard.healthy { border-color: rgba(199, 229, 210, 0.7); }
+  .lcard.warn    { border-color: rgba(242, 210, 160, 0.7); background: linear-gradient(135deg, rgba(253,241,224,0.5), rgba(255,255,255,0.55)); }
+  .lcard.alert   { border-color: rgba(240, 176, 168, 0.75); background: linear-gradient(135deg, rgba(252,231,229,0.55), rgba(255,255,255,0.55)); }
+
+  /* ─── Tables ─────────────────────────────── */
+  table.score { width:100%; border-collapse: collapse; font-size: 12px; }
+  table.score thead th {
+    /* Solid background instead of backdrop-filter on every scroll frame —
+       sticky inside scroll container forces a stacking context and the blur
+       was wasted (header is opaque enough). */
+    background: rgba(244, 246, 249, 0.95);
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(226,232,240,0.7);
+    text-align: left;
+    cursor: pointer;
+    user-select: none;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  table.score thead th.center { text-align: center; }
+  table.score thead th.num { text-align: right; }
+  table.score thead th:hover { background: rgba(236, 241, 247, 0.95); color: var(--text); }
+  table.score thead th .arr { color: var(--bookcloth); margin-left: 4px; }
+  table.score tbody td { padding: 9px 12px; border-bottom: 1px solid rgba(238, 242, 247, 0.8); vertical-align: top; }
+  table.score tbody tr { transition: background .12s ease; }
+  table.score tbody tr:hover { background: rgba(236, 241, 247, 0.55); cursor: default; }
+  table.score tbody tr.clickable { cursor: pointer; }
+  table.score tbody td.num { text-align: right; }
+
+  /* ─── Stat cards (digest) ─────────────────────────────── */
+  /* No backdrop-filter — these live inside .glass-strong, so a second blur
+     would just stack and pay GPU cost without visible benefit. */
+  .stat-card {
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.92);
+    border: 1px solid rgba(226,232,240,0.7);
+    transition: transform .15s ease, box-shadow .25s ease;
+    position: relative;
+  }
+  .stat-card:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(15,23,45,0.05); }
+  /* Left-edge severity bar — thin colored stripe so a calm day reads neutral
+     and a problem day shows a clear vertical accent. */
+  .stat-card.alert { border-left: 3px solid var(--red-fg); padding-left: 13px; }
+  .stat-card.warn  { border-left: 3px solid var(--amber-fg); padding-left: 13px; }
+  .stat-card.good  { border-left: 3px solid var(--green-fg); padding-left: 13px; }
+  .stat-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+  .stat-value.hero { font-size: 44px; }
+  .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 8px; font-weight: 600; }
+  .stat-trend { font-size: 11px; color: var(--muted); margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+  .stat-trend.up { color: var(--green-fg); }
+  .stat-trend.down { color: var(--red-fg); }
+  /* Tiny inline sparkline next to a hero metric */
+  .stat-spark { display: inline-block; width: 60px; height: 18px; vertical-align: middle; margin-left: 8px; }
+  .stat-spark path { fill: none; stroke: var(--bookcloth); stroke-width: 1.4; }
+  .stat-spark .area { fill: rgba(79,124,172,0.14); stroke: none; }
+
+  /* ─── Drawer (right slide-in) ─────────────────────────────── */
+  .drawer-overlay {
+    position: fixed; inset: 0;
+    background: rgba(15, 23, 45, 0.45);
+    backdrop-filter: blur(4px);
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s ease;
+  }
+  .drawer-panel {
+    position: fixed; top: 0; right: 0; bottom: 0;
+    width: min(640px, 100vw);
+    z-index: 91;
+    transform: translateX(100%);
+    transition: transform .3s cubic-bezier(.4,0,.2,1);
+    overflow-y: auto;
+    background: rgba(255, 255, 255, 0.96);
+    /* Single solid background instead of stacked blur on top of overlay-blur — saves a paint. */
+    border-left: 1px solid rgba(226,232,240,0.7);
+    box-shadow: -8px 0 40px rgba(15,23,45,0.14);
+  }
+  .drawer.open .drawer-panel { will-change: transform; }
+  .drawer.open .drawer-overlay { opacity: 1; pointer-events: auto; }
+  .drawer.open .drawer-panel { transform: translateX(0); }
+
+  /* ─── Loading skeleton ─────────────────────────────── */
+  .skeleton {
+    background: linear-gradient(90deg, rgba(226,232,240,0.4) 0%, rgba(226,232,240,0.65) 50%, rgba(226,232,240,0.4) 100%);
+    background-size: 200% 100%;
+    animation: skeleton 1.4s infinite linear;
+    border-radius: 6px;
+  }
+  @keyframes skeleton { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+  .pulse-ring { animation: pulse-ring 1.5s cubic-bezier(.4,0,.6,1) infinite; }
+  @keyframes pulse-ring { 0%,100% { opacity: 1 } 50% { opacity: .55 } }
+
+  /* ─── SVG sparklines ─────────────────────────────── */
+  .spark { width: 100%; height: 56px; overflow: visible; }
+  .spark .area { fill: rgba(79,124,172,0.16); }
+  .spark .line { fill: none; stroke: var(--bookcloth); stroke-width: 1.6; }
+  .spark .dot  { fill: var(--bookcloth); }
+  .spark .axis { stroke: rgba(226,232,240,0.7); stroke-width: 1; }
+
+  /* ─── Disclosure triangles ─────────────────────────────── */
+  details summary { list-style: none; cursor: pointer; user-select: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: "▸"; display: inline-block; width: 12px; color: var(--muted); transition: transform .15s; }
+  details[open] summary::before { transform: rotate(90deg); }
+
+  /* ─── Anchors / link styling in drawer ─────────────────────────────── */
+  a.link { color: var(--bookcloth); text-decoration: none; }
+  a.link:hover { text-decoration: underline; }
+
+  /* ─── Tab transitions ─────────────────────────────── */
+  [data-tab-content] { animation: fadein .3s ease; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="sticky top-0 z-30">
+  <div class="glass-strong border-b border-[var(--border)]" style="border-radius: 0;">
+    <div class="max-w-[1500px] mx-auto px-5 py-3">
+      <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+        <div class="flex items-baseline gap-3">
+          <span class="text-base font-bold tracking-tight" style="color:var(--bookcloth)">◐</span>
+          <span class="text-sm font-semibold">PM Dashboard</span>
+          <span id="project-name" class="text-xs text-[var(--muted)] truncate max-w-[280px]">—</span>
+        </div>
+        <div class="flex items-center gap-2 text-xs flex-wrap">
+          <input id="project-id-input" type="text" placeholder="paste project_id (24-char hex)…"
+                 class="w-72 font-mono text-[11px]" autocomplete="off" spellcheck="false"
+                 maxlength="24" pattern="[a-f0-9]{24}"/>
+          <button id="project-load-btn" class="btn-ghost" title="Load this project">Load</button>
+          <input id="global-search" type="search" placeholder="search email / country / tag…"
+                 class="w-56" autocomplete="off"/>
+          <select id="range-select">
+            <option value="7">last 7 days</option>
+            <option value="14" selected>last 14 days</option>
+            <option value="30">last 30 days</option>
+          </select>
+          <label class="flex items-center gap-1.5 cursor-pointer text-[var(--muted)]">
+            <input id="auto-refresh" type="checkbox" class="w-3 h-3"> auto
+          </label>
+          <span id="as-of" class="text-[10px] text-[var(--muted)] hidden md:inline">—</span>
+          <button id="brief-btn" class="btn-ghost" title="Generate copy-paste daily standup">📋 Brief</button>
+          <button id="refresh-btn" class="btn-primary">↻ Refresh</button>
+        </div>
+      </div>
+      <nav class="flex items-center gap-1 flex-wrap">
+        <span class="tab active" data-tab="pipeline">Pipeline</span>
+        <span class="tab" data-tab="stuck">Stuck <span class="count" id="tab-stuck-count"></span></span>
+        <span class="tab" data-tab="cbs">CBs <span class="count" id="tab-cbs-count"></span></span>
+        <span class="tab" data-tab="assigns">Assignments <span class="count" id="tab-as-count"></span></span>
+        <span class="tab" data-tab="unassigns">Unassignments <span class="count" id="tab-ua-count"></span></span>
+        <span class="tab" data-tab="reviewers">Reviewers <span class="count" id="tab-rv-count"></span></span>
+        <span class="tab" data-tab="ssot">SSOT <span class="count" id="tab-ssot-count"></span></span>
+        <span class="tab" data-tab="squads">Squads <span class="count" id="tab-sq-count"></span></span>
+        <span class="tab" data-tab="trends">Trends</span>
+        <span class="tab" data-tab="cohorts">Cohorts</span>
+        <span class="tab" data-tab="funnel">Funnel</span>
+        <span class="tab" data-tab="wow">WoW</span>
+        <span class="tab" data-tab="qc">QC</span>
+        <span class="tab" data-tab="reporting">Reporting</span>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<div class="max-w-[1500px] mx-auto px-5 py-5 space-y-5">
+
+  <!-- ── HERO: Today's digest ──────────────────────────
+       Layout (per council): anomalies surface FIRST when present, then a
+       one-hero-metric + secondary strip. Hero answers "is this good or bad?"
+       in one glance; anomalies answer "what should I look at?". -->
+  <section id="digest" class="glass-strong p-5">
+    <div class="flex items-baseline justify-between mb-4 gap-3 flex-wrap">
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold">Today's digest</div>
+        <h1 class="text-xl font-bold mt-1" id="hero-project-name">Pipeline Dashboard</h1>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="digest-issues-pill" class="pill hidden"></span>
+        <div id="digest-asof" class="text-[10px] text-[var(--muted)]">—</div>
+      </div>
+    </div>
+
+    <!-- Anomalies row (rendered above stats so problems are seen first). -->
+    <div id="digest-anomalies" class="space-y-1 mb-4 hidden"></div>
+
+    <!-- Hero metric + 5 secondary stats -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+      <!-- Hero (left, 1/3) -->
+      <div id="digest-hero" class="stat-card" style="padding: 18px 20px;">
+        <div class="stat-label" style="margin-top: 0;">Pipeline depth</div>
+        <div class="flex items-baseline gap-3 mt-2">
+          <div id="digest-hero-value" class="stat-value hero">—</div>
+          <div id="digest-hero-delta" class="stat-trend"></div>
+        </div>
+        <div id="digest-hero-sub" class="text-[11px] text-[var(--muted)] mt-2">—</div>
+      </div>
+      <!-- Secondary strip (right, 2/3) -->
+      <div id="digest-stats" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 lg:col-span-2">
+        <!-- populated by JS -->
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Re-audit shortlist ────────────────────────────
+       Composite signal (Data council): surfaces CBs likely to need a re-audit
+       today. Computed client-side from existing /snapshot data — no new query. -->
+  <section id="reaudit" class="glass p-4 hidden">
+    <div class="flex items-baseline justify-between mb-3 gap-3 flex-wrap">
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold">Re-audit shortlist</div>
+        <div class="text-[11px] text-[var(--text-2)] mt-0.5">CBs flagged by composite quality + volume signal</div>
+      </div>
+      <span id="reaudit-count" class="text-[11px] text-[var(--muted)]">—</span>
+    </div>
+    <div id="reaudit-list" class="space-y-1.5"></div>
+  </section>
+
+  <!-- ── TAB: Pipeline ────────────────────────── -->
+  <div data-tab-content="pipeline" class="space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Pipeline state</h2>
+        <span id="pipeline-summary" class="text-[11px] text-[var(--muted)]">—</span>
+      </div>
+      <div id="pipeline-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 p-4">
+        <p class="col-span-full text-[var(--muted)] text-sm py-6 text-center">Loading…</p>
+      </div>
+    </div>
+
+    <!-- Layer-flow chart (Viz #2 v1 — daily entries by status, 14d) -->
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Layer flow · last 14d</h2>
+          <div class="text-[11px] text-[var(--text-2)] mt-0.5">Daily new humannode rows entering each layer, colored by terminal status</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px]">
+          <span id="layerflow-asof" class="text-[var(--muted)]">—</span>
+          <button id="layerflow-refresh" class="btn-ghost">↻</button>
+        </div>
+      </div>
+      <div class="p-4">
+        <div id="layerflow-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div class="text-[var(--muted)] text-sm py-6 text-center col-span-full">Loading…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AHT per review layer -->
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">AHT per review layer</h2>
+          <div class="text-[11px] text-[var(--text-2)] mt-0.5">Active editor time per attempt (Scale V2 time_spent), grouped by the attempt's layer. P50 headline · P90 surfaces re-attempt tail · 14d vs 30d trend.</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px]">
+          <span id="layer-aht-asof" class="text-[var(--muted)]">—</span>
+          <button id="layer-aht-refresh" class="btn-ghost">↻</button>
+        </div>
+      </div>
+      <div class="p-4">
+        <div id="layer-aht-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div class="text-[var(--muted)] text-sm py-6 text-center col-span-full">Loading…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tier composition (Growth #3 — current tier mix) -->
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Tier composition · active CBs</h2>
+        <span id="tier-comp-asof" class="text-[11px] text-[var(--muted)]">—</span>
+      </div>
+      <div class="p-4">
+        <div id="tier-comp-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
+          <div class="text-[var(--muted)] text-sm py-6 text-center col-span-full">Loading…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: CBs ────────────────────────── -->
+  <div data-tab-content="cbs" class="hidden space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">CB Scorecard</h2>
+        <div class="flex items-center gap-3 text-[11px] flex-wrap">
+          <input id="cb-filter" type="text" placeholder="filter (email / country / tier)…"
+                 class="w-56"/>
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input id="active-only" type="checkbox" class="w-3 h-3"> active 7d
+          </label>
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input id="thoth-only" type="checkbox" class="w-3 h-3"> Primary project
+          </label>
+          <span id="cb-count" class="text-[var(--muted)]">— rows</span>
+          <button id="cb-export" class="btn-ghost">CSV</button>
+        </div>
+      </div>
+      <div class="overflow-auto" style="max-height: 70vh;">
+        <table class="score">
+          <thead>
+            <tr>
+              <th data-sort="cb_tag">CB</th>
+              <th data-sort="email">Email</th>
+              <th data-sort="country" class="center">Country</th>
+              <th data-sort="tier">Tier</th>
+              <th data-sort="is_primary_project" class="center">Primary?</th>
+              <th data-sort="tasks_7d" class="num">7d</th>
+              <th data-sort="tasks_30d" class="num">30d</th>
+              <th data-sort="courses_passed" class="num">Courses</th>
+              <th data-sort="activated_at">Activated</th>
+              <th data-sort="last_activity">Last activity</th>
+            </tr>
+          </thead>
+          <tbody id="cb-tbody">
+            <tr><td colspan="10" class="text-center text-[var(--muted)] py-6">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Assignments ────────────────────────── -->
+  <div data-tab-content="assigns" class="hidden space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Assignments <span class="font-normal normal-case">— who joined the project</span></h2>
+          <div id="as-summary" class="text-[11px] text-[var(--text-2)] mt-0.5">—</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] flex-wrap">
+          <input id="as-filter" type="text" placeholder="filter…" class="w-56"/>
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input id="as-active-only" type="checkbox" class="w-3 h-3"> still active only
+          </label>
+          <span id="as-count" class="text-[var(--muted)]">—</span>
+          <button id="as-export" class="btn-primary text-[10px]">↓ CSV</button>
+        </div>
+      </div>
+      <div class="overflow-auto" style="max-height: 70vh;">
+        <table class="score">
+          <thead>
+            <tr>
+              <th data-as-sort="assigned_at">Assigned at</th>
+              <th data-as-sort="cb_tag">CB</th>
+              <th data-as-sort="email">Email</th>
+              <th data-as-sort="country" class="center">Country</th>
+              <th data-as-sort="tier">Tier</th>
+              <th data-as-sort="assignment_type">Type</th>
+              <th data-as-sort="capacity_req">Cap req</th>
+              <th data-as-sort="assigned_by">Assigned by</th>
+              <th data-as-sort="status">Status</th>
+              <th data-as-sort="days_elapsed" class="num">Days</th>
+              <th data-as-sort="onboarding">Onboarding</th>
+              <th data-as-sort="first_active_at">First active</th>
+              <th data-as-sort="last_activity">Last activity</th>
+              <th data-as-sort="tasks_30d" class="num">30d</th>
+              <th data-as-sort="courses">Courses</th>
+            </tr>
+          </thead>
+          <tbody id="as-tbody"><tr><td colspan="15" class="text-center text-[var(--muted)] py-6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Unassignments ────────────────────────── -->
+  <div data-tab-content="unassigns" class="hidden space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Unassignments <span class="font-normal normal-case">— who left the project</span></h2>
+          <div id="ua-summary" class="text-[11px] text-[var(--text-2)] mt-0.5">—</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] flex-wrap">
+          <input id="ua-filter" type="text" placeholder="filter…" class="w-56"/>
+          <span id="ua-count" class="text-[var(--muted)]">—</span>
+          <button id="ua-export" class="btn-primary text-[10px]">↓ CSV</button>
+        </div>
+      </div>
+      <div class="overflow-auto" style="max-height: 70vh;">
+        <table class="score">
+          <thead>
+            <tr>
+              <th data-ua-sort="unassigned_at">Unassigned at</th>
+              <th data-ua-sort="cb_tag">CB</th>
+              <th data-ua-sort="email">Email</th>
+              <th data-ua-sort="country" class="center">Country</th>
+              <th data-ua-sort="tier">Tier</th>
+              <th data-ua-sort="assigned_at">Assigned at</th>
+              <th data-ua-sort="days_active" class="num">Days active</th>
+              <th data-ua-sort="assignment_type">Type</th>
+              <th data-ua-sort="capacity_req">Cap req</th>
+              <th data-ua-sort="moved_away_by">Unassigned by</th>
+              <th data-ua-sort="last_activity">Last activity</th>
+              <th data-ua-sort="tasks_30d" class="num">Tasks 30d</th>
+              <th data-ua-sort="courses">Courses</th>
+            </tr>
+          </thead>
+          <tbody id="ua-tbody"><tr><td colspan="13" class="text-center text-[var(--muted)] py-6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Reviewers ────────────────────────── -->
+  <div data-tab-content="reviewers" class="hidden space-y-5">
+    <!-- Summary cards -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3" id="rv-summary-cards"></div>
+
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Reviewers <span class="font-normal normal-case">— L0/L10/L12 perms + activity</span></h2>
+          <div id="rv-summary" class="text-[11px] text-[var(--text-2)] mt-0.5">—</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] flex-wrap">
+          <input id="rv-filter" type="text" placeholder="filter…" class="w-48"/>
+          <label class="flex items-center gap-1"><input type="checkbox" id="rv-cb-only"/> CBs only</label>
+          <label class="flex items-center gap-1"><input type="checkbox" id="rv-permed-only"/> Permed only</label>
+          <label class="flex items-center gap-1"><input type="checkbox" id="rv-active-only"/> Active 30d</label>
+          <span id="rv-count" class="text-[var(--muted)]">—</span>
+          <button id="rv-export" class="btn-primary text-[10px]">↓ CSV</button>
+        </div>
+      </div>
+      <div class="overflow-auto" style="max-height: 70vh;">
+        <table class="score">
+          <thead>
+            <tr>
+              <th data-rv-sort="email">Email</th>
+              <th data-rv-sort="country" class="center">Cty</th>
+              <th data-rv-sort="role">Role</th>
+              <th data-rv-sort="permed_at">Permed at</th>
+              <th data-rv-sort="status">Status</th>
+              <th data-rv-sort="l0_30d" class="num">L0 · 30d</th>
+              <th data-rv-sort="l0_7d" class="num">L0 · 7d</th>
+              <th data-rv-sort="l0_last">L0 last</th>
+              <th data-rv-sort="l10_30d" class="num">L10 · 30d</th>
+              <th data-rv-sort="l12_30d" class="num">L12 · 30d</th>
+              <th data-rv-sort="attempt_30d" class="num">L-1 · 30d</th>
+              <th data-rv-sort="attempt_last">Last attempt</th>
+            </tr>
+          </thead>
+          <tbody id="rv-tbody"><tr><td colspan="12" class="text-center text-[var(--muted)] py-6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Activity ────────────────────────── -->
+  <div data-tab-content="activity" class="hidden space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Movements</h2>
+        <div class="flex items-center gap-3 text-[11px] flex-wrap">
+          <input id="mv-filter" type="text" placeholder="filter…" class="w-56"/>
+          <label class="flex items-center gap-1 cursor-pointer"><input class="mv-kind w-3 h-3" type="checkbox" data-kind="ASSIGN" checked> assigns</label>
+          <label class="flex items-center gap-1 cursor-pointer"><input class="mv-kind w-3 h-3" type="checkbox" data-kind="UNASSIGN" checked> unassigns</label>
+          <label class="flex items-center gap-1 cursor-pointer"><input class="mv-kind w-3 h-3" type="checkbox" data-kind="ACTIVATE" checked> activations</label>
+          <label class="flex items-center gap-1 cursor-pointer"><input class="mv-kind w-3 h-3" type="checkbox" data-kind="COURSE_PASS" checked> courses</label>
+          <label class="flex items-center gap-1 cursor-pointer"><input class="mv-kind w-3 h-3" type="checkbox" data-kind="PAUSE" checked> pauses</label>
+          <span id="mv-count" class="text-[var(--muted)]">—</span>
+          <button id="mv-export" class="btn-ghost">CSV</button>
+        </div>
+      </div>
+      <div class="overflow-auto" style="max-height: 70vh;">
+        <table class="score">
+          <thead>
+            <tr>
+              <th data-mv-sort="when">When</th>
+              <th data-mv-sort="type">Type</th>
+              <th data-mv-sort="cb_tag">CB</th>
+              <th data-mv-sort="email">Email</th>
+              <th data-mv-sort="country" class="center">Country</th>
+              <th data-mv-sort="tier">Tier</th>
+              <th data-mv-sort="details">Details</th>
+              <th data-mv-sort="by">By</th>
+            </tr>
+          </thead>
+          <tbody id="mv-tbody"><tr><td colspan="8" class="text-center text-[var(--muted)] py-6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <details class="glass">
+      <summary class="px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Compact event feed</summary>
+      <div class="border-t border-[var(--border-lt)] px-4 py-3 flex items-center gap-3 text-[11px] flex-wrap">
+        <label class="flex items-center gap-1 cursor-pointer"><input class="ev-filter w-3 h-3" type="checkbox" data-kind="pause" checked> pauses</label>
+        <label class="flex items-center gap-1 cursor-pointer"><input class="ev-filter w-3 h-3" type="checkbox" data-kind="activation" checked> activations</label>
+        <label class="flex items-center gap-1 cursor-pointer"><input class="ev-filter w-3 h-3" type="checkbox" data-kind="course_pass" checked> courses</label>
+        <label class="flex items-center gap-1 cursor-pointer"><input class="ev-filter w-3 h-3" type="checkbox" data-kind="project_assigned" checked> assigns</label>
+        <label class="flex items-center gap-1 cursor-pointer"><input class="ev-filter w-3 h-3" type="checkbox" data-kind="project_unassigned" checked> unassigns</label>
+        <span id="ev-count" class="text-[var(--muted)] ml-auto">—</span>
+      </div>
+      <div id="event-list" class="p-3 space-y-1 max-h-[40vh] overflow-y-auto text-sm"></div>
+    </details>
+  </div>
+
+  <!-- ── TAB: SSOT ────────────────────────── -->
+  <div data-tab-content="ssot" class="hidden space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Contributor SSOT <span class="font-normal normal-case">— active 14d · GQA + 7d throughput</span></h2>
+          <div id="ssot-summary" class="text-[11px] text-[var(--text-2)] mt-0.5">click the tab to load</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] flex-wrap">
+          <!-- Quality × Volume scatter toggle (Viz council #3) — quadrants
+               drive weekly tier-tag decisions: promote / throttle / unblock / unassign. -->
+          <div class="inline-flex rounded-md border border-[var(--border)] overflow-hidden text-[10px]">
+            <button id="ssot-view-table" class="px-2 py-1 bg-[var(--text)] text-white">Table</button>
+            <button id="ssot-view-scatter" class="px-2 py-1 bg-white text-[var(--text-2)]">Scatter</button>
+          </div>
+          <input id="ssot-filter" type="text" placeholder="filter…" class="w-64"/>
+          <span id="ssot-count" class="text-[var(--muted)]">—</span>
+          <button id="ssot-export" class="btn-primary text-[10px]">↓ CSV</button>
+          <button id="ssot-refresh" class="btn-ghost">↻</button>
+        </div>
+      </div>
+      <!-- Scatter view (hidden by default) -->
+      <div id="ssot-scatter-wrap" class="hidden p-4">
+        <svg id="ssot-scatter" viewBox="0 0 720 420" class="w-full" style="height: 460px;"></svg>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px] mt-2">
+          <div class="flex items-baseline gap-2"><span class="pill badge-PASS">PROMOTE</span><span class="text-[var(--muted)]">high tp · high PDR</span></div>
+          <div class="flex items-baseline gap-2"><span class="pill badge-FAIL">THROTTLE</span><span class="text-[var(--muted)]">high tp · low PDR</span></div>
+          <div class="flex items-baseline gap-2"><span class="pill badge-INFO">UNBLOCK</span><span class="text-[var(--muted)]">low tp · high PDR</span></div>
+          <div class="flex items-baseline gap-2"><span class="pill badge-MINOR">REVIEW</span><span class="text-[var(--muted)]">low tp · low PDR</span></div>
+        </div>
+      </div>
+      <div id="ssot-table-wrap" class="overflow-auto" style="max-height: 75vh;">
+        <table class="score">
+          <thead>
+            <tr>
+              <th data-ssot-sort="email">Email</th>
+              <th data-ssot-sort="name">Name</th>
+              <th data-ssot-sort="country" class="center">Country</th>
+              <th data-ssot-sort="tag">Tag</th>
+              <th data-ssot-sort="is_reviewer" class="center">Rev</th>
+              <th data-ssot-sort="squad" class="center">Squad</th>
+              <th data-ssot-sort="direct_assigned_project">Direct</th>
+              <th data-ssot-sort="chosen_project">Chosen</th>
+              <th data-ssot-sort="qc_n" class="num">QC n</th>
+              <th data-ssot-sort="qc_pdr" class="num">QC PDR</th>
+              <th data-ssot-sort="last_3_pdr" class="num">L3 PDR</th>
+              <th data-ssot-sort="tp_l7d" class="num">7d</th>
+              <th data-ssot-sort="avg_tp" class="num">Avg/d</th>
+              <th data-ssot-sort="active_rate" class="num">Active%</th>
+              <th class="center">Lint</th>
+              <th class="num">d-6</th><th class="num">d-5</th><th class="num">d-4</th><th class="num">d-3</th><th class="num">d-2</th><th class="num">d-1</th><th class="num">today</th>
+            </tr>
+          </thead>
+          <tbody id="ssot-tbody"><tr><td colspan="22" class="text-center text-[var(--muted)] py-6">Click SSOT tab to load.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Cohorts (Viz #1 + Growth #1 council) ──────────────
+       Activation cohort × weeks-since heatmap. Rows = cohort week,
+       columns = weeks-since-activation, cell color = % retained. -->
+  <div data-tab-content="cohorts" class="hidden space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Activation cohort retention</h2>
+          <div class="text-[11px] text-[var(--text-2)] mt-0.5">% of CBs from each weekly cohort still attempting in week+N</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] flex-wrap">
+          <span id="cohort-asof" class="text-[var(--muted)]">—</span>
+          <button id="cohort-refresh" class="btn-ghost">↻</button>
+        </div>
+      </div>
+      <div class="p-4 overflow-auto">
+        <div id="cohort-grid" class="text-[var(--muted)] text-sm py-6 text-center">Click Cohorts tab to load.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Stuck humannodes (Ops PM #2) ──────────── -->
+  <div data-tab-content="stuck" class="hidden space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Stuck humannodes</h2>
+          <div class="text-[11px] text-[var(--text-2)] mt-0.5">Pending ≥ 24h. Click "Escalate" to copy a Slack-ready FDE blob.</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] flex-wrap">
+          <input id="stuck-filter" type="text" placeholder="filter (task / layer / cb)…" class="w-64"/>
+          <select id="stuck-min-age" class="text-[11px]">
+            <option value="24">≥ 24h</option>
+            <option value="48" selected>≥ 48h</option>
+            <option value="72">≥ 72h</option>
+            <option value="168">≥ 7d</option>
+          </select>
+          <span id="stuck-count" class="text-[var(--muted)]">—</span>
+          <button id="stuck-refresh" class="btn-ghost">↻</button>
+        </div>
+      </div>
+      <div class="overflow-auto" style="max-height: 70vh;">
+        <table class="score">
+          <thead>
+            <tr>
+              <th data-stuck-sort="age_hours" class="num">Age</th>
+              <th data-stuck-sort="layer" class="center">Layer</th>
+              <th data-stuck-sort="task_id">Task</th>
+              <th data-stuck-sort="attempter_cb_tag">CB</th>
+              <th data-stuck-sort="attempter_country" class="center">Country</th>
+              <th data-stuck-sort="last_review_status">Last review</th>
+              <th data-stuck-sort="last_attempted_at">Last attempt</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="stuck-tbody"><tr><td colspan="8" class="text-center text-[var(--muted)] py-6">Click Stuck tab to load.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Funnel (Growth #2) ────────────────────────── -->
+  <div data-tab-content="funnel" class="hidden space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Activation funnel</h2>
+          <div class="text-[11px] text-[var(--text-2)] mt-0.5">Course pass → Activated → Active 7d (≥3) → Trusted/Reviewer · 60-day window</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px]">
+          <span id="funnel-asof" class="text-[var(--muted)]">—</span>
+          <button id="funnel-refresh" class="btn-ghost">↻</button>
+        </div>
+      </div>
+      <div class="p-4">
+        <div id="funnel-bars" class="space-y-2">
+          <div class="text-[var(--muted)] text-sm py-6 text-center">Click Funnel tab to load.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Week-over-Week (Ops PM #3) ────────────── -->
+  <div data-tab-content="wow" class="hidden space-y-5">
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Week-over-week</h2>
+          <div class="text-[11px] text-[var(--text-2)] mt-0.5">Friday customer-update generator</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px]">
+          <span id="wow-asof" class="text-[var(--muted)]">—</span>
+          <button id="wow-copy-md" class="btn-primary text-[11px]">Copy customer brief</button>
+          <button id="wow-refresh" class="btn-ghost">↻</button>
+        </div>
+      </div>
+      <div class="p-4">
+        <div id="wow-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-4"></div>
+        <pre id="wow-md" class="mono text-[12px] whitespace-pre-wrap p-3 rounded border border-[var(--border)] bg-[var(--bg-base)] hidden"></pre>
+        <div id="wow-empty" class="text-[var(--muted)] text-sm py-6 text-center">Click WoW tab to load.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: QC (auto from query 254728, scoped to Thoth) ─────────────── -->
+  <div data-tab-content="qc" class="hidden space-y-5">
+    <!-- View toggle: All / Spec / Sample -->
+    <div class="flex items-center gap-2 text-[11px]">
+      <span class="text-[var(--muted)]">View:</span>
+      <button class="qc-view-btn pill active" data-qc-view="all">All</button>
+      <button class="qc-view-btn pill" data-qc-view="spec">Spec</button>
+      <button class="qc-view-btn pill" data-qc-view="sample">Sample</button>
+      <span class="text-[10px] text-[var(--muted)] ml-2">spec = audit_dimension="Specialization" (rubric checks by QC team) · sample = everything else (random sampling of recent work)</span>
+    </div>
+
+    <!-- Summary cards -->
+    <div class="grid grid-cols-2 md:grid-cols-6 gap-3" id="qc-summary-cards"></div>
+
+    <!-- Per-dimension PDR -->
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div>
+          <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Defects by dimension <span class="font-normal normal-case">— last 90d</span></h2>
+          <div id="qc-summary" class="text-[11px] text-[var(--text-2)] mt-0.5">—</div>
+        </div>
+        <div class="flex items-center gap-2 text-[11px]">
+          <button id="qc-refresh" class="btn-primary text-[10px]">↻ refresh</button>
+        </div>
+      </div>
+      <div class="p-4 overflow-auto">
+        <div id="qc-dim-table"><div class="text-[var(--muted)] text-sm py-6 text-center">Loading…</div></div>
+      </div>
+    </div>
+
+    <!-- Cycle history (last 6 cycles, Mon-anchored PT) -->
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">PDR by cycle <span class="font-normal normal-case">— last 6 weeks (cycles start Monday PT, resamples excluded)</span></h2>
+      </div>
+      <div class="p-4 overflow-auto">
+        <div id="qc-cycle-history"><div class="text-[var(--muted)] text-sm py-2">Loading…</div></div>
+      </div>
+    </div>
+
+    <!-- Per-CB table -->
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">QC by CB <span class="font-normal normal-case">— L0/L10/L12 reviewers, sorted by current-cycle PDR</span></h2>
+        <div class="flex items-center gap-3 text-[11px] flex-wrap">
+          <input id="qc-filter" type="text" placeholder="filter…" class="w-48"/>
+          <span id="qc-count" class="text-[var(--muted)]">—</span>
+          <button id="qc-export" class="btn-primary text-[10px]">↓ CSV</button>
+        </div>
+      </div>
+      <div class="overflow-auto" style="max-height: 70vh;">
+        <table class="score">
+          <thead>
+            <tr>
+              <th data-qc-sort="email">Email</th>
+              <th data-qc-sort="country" class="center">Cty</th>
+              <th data-qc-sort="n" class="num">Audits 90d</th>
+              <th data-qc-sort="defects" class="num">Defects</th>
+              <th data-qc-sort="pdr" class="num">PDR 90d</th>
+              <th data-qc-sort="last_3_pdr" class="num">L3 PDR</th>
+              <th data-qc-sort="n_current_cycle" class="num">N · cur</th>
+              <th data-qc-sort="pdr_current_cycle" class="num">PDR · cur</th>
+              <th data-qc-sort="pdr_prior_cycle" class="num">PDR · prior</th>
+              <th data-qc-sort="last_audit">Last audit</th>
+              <th>By dimension</th>
+            </tr>
+          </thead>
+          <tbody id="qc-tbody"><tr><td colspan="11" class="text-center text-[var(--muted)] py-6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Squads ────────────────────────── -->
+  <div data-tab-content="squads" class="hidden space-y-5">
+    <div id="squad-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+    <div class="glass">
+      <div class="border-b border-[var(--border-lt)] px-4 py-3 flex items-center justify-between">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">All squads · members</h2>
+        <span id="sq-count" class="text-[11px] text-[var(--muted)]">—</span>
+      </div>
+      <div class="overflow-auto" style="max-height: 60vh;">
+        <table class="score">
+          <thead>
+            <tr>
+              <th data-sq-sort="squad" class="center">Squad</th>
+              <th data-sq-sort="email">Email</th>
+              <th data-sq-sort="country" class="center">Country</th>
+              <th data-sq-sort="tag">Tag</th>
+              <th data-sq-sort="is_reviewer" class="center">Rev</th>
+              <th data-sq-sort="tp_l7d" class="num">7d</th>
+              <th data-sq-sort="avg_tp" class="num">Avg/d</th>
+              <th data-sq-sort="active_rate" class="num">Active%</th>
+              <th data-sq-sort="qc_pdr" class="num">QC PDR</th>
+            </tr>
+          </thead>
+          <tbody id="sq-tbody"><tr><td colspan="9" class="text-center text-[var(--muted)] py-6">Open SSOT first to load CB data.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Reporting ────────────────────────── -->
+  <div data-tab-content="reporting" class="hidden space-y-5">
+    <!-- Hero: at-risk L0 reviewers + project-level routing KPIs -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="glass p-4 md:col-span-2">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-base font-semibold">At-risk L0 reviewers <span class="text-[11px] text-[var(--muted)] font-normal">· last 7 days</span></h2>
+          <div class="text-[11px] text-[var(--muted)]" id="rep-as-of">—</div>
+        </div>
+        <div class="flex items-baseline gap-3 mb-2">
+          <div class="text-4xl font-bold" id="rep-atrisk-count">—</div>
+          <div class="text-[11px] text-[var(--muted)]" id="rep-atrisk-thresh">—</div>
+        </div>
+        <div id="rep-atrisk-chips" class="flex flex-wrap gap-1.5"></div>
+      </div>
+      <div class="glass p-4">
+        <div class="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold">Perfect pass rate</div>
+        <div class="text-3xl font-bold mt-1" id="rep-perfect-pass">—</div>
+        <div class="text-[11px] text-[var(--muted)] mt-1">Tasks reaching L12 via L0 → L1 → L10 → L12 with no contributor re-attempt anywhere in the chain.</div>
+        <div class="mt-3 pt-3 border-t border-[var(--border)] grid grid-cols-3 gap-2 text-[11px]">
+          <div><span class="text-[var(--muted)]">L0 pass</span><div class="text-base font-semibold" id="rep-l0-pass">—</div></div>
+          <div><span class="text-[var(--muted)]">L10 pass</span><div class="text-base font-semibold" id="rep-l10-pass">—</div></div>
+          <div><span class="text-[var(--muted)]">L12 pend</span><div class="text-base font-semibold" id="rep-l12-pending">—</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Routing flow strip (this week) -->
+    <div class="glass p-3 text-[12px] flex flex-wrap gap-x-5 gap-y-1 items-center">
+      <span class="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold">Forward moves · last 7 days · passed / kicked / pending</span>
+      <span><span class="text-[var(--muted)]">L0:</span> <b id="rep-y-l0p">—</b> / <b id="rep-y-l0k">—</b> / <b id="rep-y-l0pn">—</b></span>
+      <span><span class="text-[var(--muted)]">L10:</span> <b id="rep-y-l10p">—</b> / <b id="rep-y-l10k">—</b> / <b id="rep-y-l10pn">—</b></span>
+      <span><span class="text-[var(--muted)]">L1:</span> <b id="rep-y-l1p">—</b> / <b id="rep-y-l1k">—</b></span>
+    </div>
+
+    <!-- L0 reviewers (open) -->
+    <div class="glass p-4" id="rep-card-l0">
+      <div class="flex items-center justify-between mb-2 cursor-pointer" data-rep-toggle="l0">
+        <div>
+          <h3 class="text-sm font-semibold">L0 reviewers <span class="text-[11px] text-[var(--muted)] font-normal">— last 7 days · sorted by pass-rate asc · ≥3 resolved</span></h3>
+          <div class="text-[11px] text-[var(--muted)]"><b>passed</b> = next move stayed forward (rework loop worked, or task reached L12). <b>kicked</b> = next move was backward (L1 sent back to L0/-1, or L10 caught a quality issue). <b>pending</b> = still in flight.</div>
+        </div>
+        <span class="text-[11px] text-[var(--muted)]" id="rep-l0-count">—</span>
+      </div>
+      <div class="overflow-x-auto" data-rep-body="l0">
+        <table class="w-full text-sm">
+          <thead><tr class="text-left text-[var(--muted)] text-[11px] uppercase tracking-wider">
+            <th class="px-2 py-2">Reviewer</th>
+            <th class="px-2 py-2 num">Resolved</th>
+            <th class="px-2 py-2 num">Passed</th>
+            <th class="px-2 py-2 num">Kicked</th>
+            <th class="px-2 py-2 num">Pending</th>
+            <th class="px-2 py-2 num">Pass-rate</th>
+            <th class="px-2 py-2">Risk</th>
+          </tr></thead>
+          <tbody id="rep-l0-tbody"><tr><td colspan="7" class="text-center text-[var(--muted)] py-6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- L10 reviewers (collapsed) -->
+    <div class="glass p-4" id="rep-card-l10">
+      <div class="flex items-center justify-between cursor-pointer" data-rep-toggle="l10">
+        <div>
+          <h3 class="text-sm font-semibold">L10 reviewers <span class="text-[11px] text-[var(--muted)] font-normal">— last 7 days · pass-rate</span></h3>
+          <div class="text-[11px] text-[var(--muted)]"><b>passed</b> = L10 forward move stayed forward (or reached L12). <b>kicked</b> = next move was backward.</div>
+        </div>
+        <span class="text-[11px] text-[var(--muted)]" id="rep-l10-count">▸</span>
+      </div>
+      <div class="overflow-x-auto hidden mt-3" data-rep-body="l10">
+        <table class="w-full text-sm">
+          <thead><tr class="text-left text-[var(--muted)] text-[11px] uppercase tracking-wider">
+            <th class="px-2 py-2">Reviewer</th>
+            <th class="px-2 py-2 num">Resolved</th>
+            <th class="px-2 py-2 num">Passed</th>
+            <th class="px-2 py-2 num">Kicked</th>
+            <th class="px-2 py-2 num">Pending</th>
+            <th class="px-2 py-2 num">Pass-rate</th>
+          </tr></thead>
+          <tbody id="rep-l10-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- L1 reviewers (collapsed) -->
+    <div class="glass p-4" id="rep-card-l1">
+      <div class="flex items-center justify-between cursor-pointer" data-rep-toggle="l1">
+        <div>
+          <h3 class="text-sm font-semibold">L1 fix-queue reviewers <span class="text-[11px] text-[var(--muted)] font-normal">— last 7 days · pass-rate</span></h3>
+          <div class="text-[11px] text-[var(--muted)]"><b>passed</b> = L1 forward move (to L10 or L12) held up. <b>kicked</b> = next move was backward.</div>
+        </div>
+        <span class="text-[11px] text-[var(--muted)]" id="rep-l1-count">▸</span>
+      </div>
+      <div class="overflow-x-auto hidden mt-3" data-rep-body="l1">
+        <table class="w-full text-sm">
+          <thead><tr class="text-left text-[var(--muted)] text-[11px] uppercase tracking-wider">
+            <th class="px-2 py-2">Reviewer</th>
+            <th class="px-2 py-2 num">Resolved</th>
+            <th class="px-2 py-2 num">Passed</th>
+            <th class="px-2 py-2 num">Kicked</th>
+            <th class="px-2 py-2 num">Pending</th>
+            <th class="px-2 py-2 num">Pass-rate</th>
+          </tr></thead>
+          <tbody id="rep-l1-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- L12 queue (pending only) -->
+    <div class="glass p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-semibold">L12 (QC validation) — pending queue</h2>
+        <div class="text-[11px] text-[var(--muted)]">Tasks awaiting QC validation. Oldest/newest entry timestamps.</div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead><tr class="text-left text-[var(--muted)] text-[11px] uppercase tracking-wider">
+            <th class="px-2 py-2 num">Pending</th>
+            <th class="px-2 py-2">Oldest</th>
+            <th class="px-2 py-2">Newest</th>
+          </tr></thead>
+          <tbody id="rep-queue-tbody"><tr><td colspan="3" class="text-center text-[var(--muted)] py-6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── TAB: Trends (NEW) ────────────────────────── -->
+  <div data-tab-content="trends" class="hidden space-y-5">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div id="trend-throughput" class="glass p-4">
+        <div class="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold">Throughput</div>
+        <div class="text-2xl font-bold mt-1" id="tp-total">—</div>
+        <div class="text-[11px] text-[var(--muted)]" id="tp-meta">—</div>
+        <svg class="spark mt-3" id="tp-spark" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
+      </div>
+      <div id="trend-activations" class="glass p-4">
+        <div class="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold">Activations</div>
+        <div class="text-2xl font-bold mt-1" id="ac-total">—</div>
+        <div class="text-[11px] text-[var(--muted)]" id="ac-meta">—</div>
+        <svg class="spark mt-3" id="ac-spark" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
+      </div>
+      <div id="trend-pauses" class="glass p-4">
+        <div class="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold">Pauses</div>
+        <div class="text-2xl font-bold mt-1" id="pa-total">—</div>
+        <div class="text-[11px] text-[var(--muted)]" id="pa-meta">—</div>
+        <svg class="spark mt-3" id="pa-spark" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+    <div class="glass p-4">
+      <div class="flex items-baseline justify-between mb-2">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">Daily breakdown · last 30 days</h2>
+        <span class="text-[11px] text-[var(--muted)]">throughput · activations · pauses · unique CBs</span>
+      </div>
+      <div id="trend-table-wrap" class="overflow-auto" style="max-height: 50vh;">
+        <table class="score">
+          <thead><tr>
+            <th data-tr-sort="day">Day</th>
+            <th data-tr-sort="tp" class="num">Throughput</th>
+            <th data-tr-sort="cbs" class="num">CBs</th>
+            <th data-tr-sort="ac" class="num">Activations</th>
+            <th data-tr-sort="pa" class="num">Pauses</th>
+          </tr></thead>
+          <tbody id="trend-tbody"><tr><td colspan="5" class="text-center text-[var(--muted)] py-6">Click Trends tab to load.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="error" class="hidden glass p-3 text-sm" style="background: rgba(252,231,229,0.85); border-color: #F5C2BD; color:#7C2A24;"></div>
+
+  <footer class="text-center text-[10px] text-[var(--muted)] mt-12 pb-4">
+    MAS-B PM Dashboard · /snapshot 60s · /ssot 120s · /trends 300s · auto-refresh respects rate limit
+  </footer>
+</div>
+
+<!-- ── Standup brief modal (Ops PM council #1) ──────────────
+     One-click copy-paste for the daily-notes Doc and Slack. -->
+<div id="brief-modal" class="hidden fixed inset-0 z-[120] flex items-center justify-center p-4" style="background: rgba(15,23,45,0.45); backdrop-filter: blur(4px);">
+  <div class="glass-strong p-5 max-w-2xl w-full" style="background: rgba(255,255,255,0.98); border-radius: 14px;">
+    <div class="flex items-baseline justify-between mb-3">
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold">Daily standup brief</div>
+        <h3 class="text-base font-semibold mt-0.5">Copy-paste to SSOT Doc or Slack</h3>
+      </div>
+      <button id="brief-close" class="btn-ghost text-base px-3 py-1">×</button>
+    </div>
+    <div class="inline-flex rounded-md border border-[var(--border)] overflow-hidden text-[10px] mb-3">
+      <button id="brief-fmt-md" class="px-3 py-1 bg-[var(--text)] text-white">Markdown</button>
+      <button id="brief-fmt-slack" class="px-3 py-1 bg-white text-[var(--text-2)]">Slack</button>
+    </div>
+    <pre id="brief-content" class="mono text-[12px] whitespace-pre-wrap p-3 rounded border border-[var(--border)] bg-[var(--bg-base)] max-h-[60vh] overflow-auto">Loading…</pre>
+    <div class="flex items-center justify-end gap-2 mt-3">
+      <span id="brief-status" class="text-[11px] text-[var(--muted)]"></span>
+      <button id="brief-copy" class="btn-primary">Copy</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── CB Drill-down drawer ────────────────────────── -->
+<div id="cb-drawer" class="drawer">
+  <div class="drawer-overlay"></div>
+  <div class="drawer-panel">
+    <header class="sticky top-0 glass-strong px-5 py-4 border-b border-[var(--border-lt)] flex items-baseline justify-between" style="border-radius:0;">
+      <div>
+        <div id="drawer-cb-tag" class="mono text-[11px] text-[var(--muted)]">—</div>
+        <div id="drawer-cb-email" class="text-base font-semibold mt-0.5">—</div>
+      </div>
+      <button id="drawer-close" class="btn-ghost text-base px-3 py-1">×</button>
+    </header>
+    <div id="drawer-body" class="p-5 space-y-5"></div>
+  </div>
+</div>
+
+<script>
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+function el(tag, opts = {}, children = []) {
+  const node = document.createElement(tag);
+  if (opts.cls) node.className = opts.cls;
+  if (opts.text != null) node.textContent = opts.text;
+  if (opts.attrs) for (const [k, v] of Object.entries(opts.attrs)) node.setAttribute(k, v);
+  if (opts.style) for (const [k, v] of Object.entries(opts.style)) node.style[k] = v;
+  for (const c of children) if (c) node.appendChild(c);
+  return node;
+}
+function clearNode(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+function cbShort(email) { return (email || '?').split('@')[0].split('+')[0].slice(0, 14); }
+
+// ─── Project ID (cached in localStorage) ───
+const PROJECT_KEY = "pm_dashboard_project_id";
+const _OBJID_RE = /^[a-f0-9]{24}$/;
+function getProjectId() { return localStorage.getItem(PROJECT_KEY) || ""; }
+function setProjectId(pid) {
+  if (!_OBJID_RE.test(pid || "")) throw new Error("project_id must be 24-char hex");
+  localStorage.setItem(PROJECT_KEY, pid);
+}
+function hasProjectId() { return _OBJID_RE.test(getProjectId()); }
+
+/**
+ * api(path, opts?) — wrapper around fetch() that auto-appends ?project=<pid>.
+ *   opts.force = true → adds force=1 query
+ *   opts.qs    = {k: v, ...} → extra query params
+ * Throws if no project_id is set.
+ */
+async function api(path, opts = {}) {
+  const pid = getProjectId();
+  if (!pid) throw new Error("no project_id set");
+  const params = new URLSearchParams({ project: pid });
+  if (opts.force) params.set("force", "1");
+  if (opts.qs) for (const [k, v] of Object.entries(opts.qs)) params.set(k, v);
+  const sep = path.includes("?") ? "&" : "?";
+  return fetch(path + sep + params.toString());
+}
+
+// ─── State ───
+let PROJECT_INFO = null;  // {project_id, name, customer, layers}
+let SNAPSHOT = null;
+let SSOT_DATA = null;
+let TRENDS_DATA = null;
+let COHORT_DATA = null;
+let STUCK_DATA = null;
+let LAYERFLOW_DATA = null;
+let LAYER_AHT_DATA = null;
+let FUNNEL_DATA = null;
+let WOW_DATA = null;
+let SSOT_VIEW = "table"; // "table" | "scatter"
+let WINDOW_DAYS = 14;
+let AUTO_REFRESH_TIMER = null;
+
+const LAYER_ORDER = ["-1", "0", "1", "10", "11", "12"];
+const LAYER_LABEL = (L) => `L${L}`;
+
+// ─── Tab switching ───
+function activateTab(name) {
+  $$(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+  $$("[data-tab-content]").forEach(d => d.classList.toggle("hidden", d.dataset.tabContent !== name));
+  if (name === "ssot" && !SSOT_DATA) loadSSOT(false);
+  if (name === "squads") {
+    if (!SSOT_DATA) loadSSOT(false).then(renderSquads);
+    else renderSquads();
+  }
+  if (name === "trends" && !TRENDS_DATA) loadTrends(false);
+  if (name === "cohorts" && !COHORT_DATA) loadCohort(false);
+  if (name === "stuck" && !STUCK_DATA) loadStuck(false);
+  if (name === "funnel" && !FUNNEL_DATA) loadFunnel(false);
+  if (name === "wow" && !WOW_DATA) loadWow(false);
+  if (name === "pipeline" && !LAYERFLOW_DATA) loadLayerFlow(false);
+  if (name === "pipeline" && !LAYER_AHT_DATA) loadLayerAHT(false);
+  if (name === "qc" && !QC_DATA) loadQC(false);
+  if (name === "reporting" && !REPORTING_DATA) loadReporting(false);
+}
+$$(".tab").forEach(t => t.addEventListener("click", () => activateTab(t.dataset.tab)));
+
+// ─── Date range + global search ───
+$("#range-select").addEventListener("change", (e) => {
+  WINDOW_DAYS = parseInt(e.target.value, 10);
+  if (!SNAPSHOT) return;
+  rerenderAll();
+});
+$("#global-search").addEventListener("input", (e) => {
+  const q = e.target.value.trim();
+  $("#cb-filter").value = q;
+  $("#as-filter").value = q;
+  $("#ua-filter").value = q;
+  $("#mv-filter").value = q;
+  if ($("#ssot-filter")) $("#ssot-filter").value = q;
+  rerenderAll();
+});
+
+function withinWindow(ts) {
+  if (!ts) return false;
+  const t = new Date((ts.replace(" ", "T")) + (ts.includes("Z") ? "" : "Z")).getTime();
+  return !isNaN(t) && (Date.now() - t) <= WINDOW_DAYS * 86400 * 1000;
+}
+
+function tierClass(tier) {
+  if (!tier) return "tier-other";
+  const t = tier.toLowerCase();
+  if (t.includes("language_tier")) return "tier-lang";
+  if (/tier[_-]?1\b/.test(t) || t.startsWith("tier1")) return "tier-1";
+  if (/tier[_-]?2\b/.test(t) || t.startsWith("tier2")) return "tier-2";
+  if (/tier[_-]?3\b/.test(t) || t.startsWith("tier3")) return "tier-3";
+  return "tier-other";
+}
+
+function updateTabCounts() {
+  if (!SNAPSHOT) return;
+  $("#tab-cbs-count").textContent  = SNAPSHOT.cbs ? SNAPSHOT.cbs.length : "";
+  const a = (SNAPSHOT.assignments || []).filter(x => withinWindow(x.assigned_at)).length;
+  const u = (SNAPSHOT.unassignments || []).filter(x => withinWindow(x.unassigned_at)).length;
+  $("#tab-as-count").textContent = a;
+  $("#tab-ua-count").textContent = u;
+  const rv = (SNAPSHOT.reviewer_summary || {}).permed_l0_total || 0;
+  $("#tab-rv-count").textContent = rv;
+}
+
+// ─── Today's digest hero ───
+function fmtHours(h) {
+  if (h == null) return "—";
+  if (h < 1) return `${Math.round(h * 60)}m`;
+  if (h < 48) return `${Math.round(h)}h`;
+  return `${(h/24).toFixed(1)}d`;
+}
+
+function renderDigest() {
+  if (!SNAPSHOT) return;
+  $("#digest-asof").textContent = `as of ${SNAPSHOT.as_of}${SNAPSHOT.cached ? " · cached" : ""}`;
+
+  // ── Compute stats ───────────────────────────────────────────
+  const p = SNAPSHOT.pipeline || {};
+  let totalPending = 0, oldestH = 0;
+  for (const L of LAYER_ORDER) {
+    const s = p[L] || {};
+    totalPending += s.pending || 0;
+    if ((s.oldest_pending_hours || 0) > oldestH) oldestH = s.oldest_pending_hours;
+  }
+  const cbs7 = (SNAPSHOT.cbs || []).filter(c => c.tasks_7d > 0).length;
+  const events = SNAPSHOT.events || [];
+  const now = Date.now();
+  const isRecent = (ts, days) => {
+    const t = new Date((ts || "").replace(" ", "T") + "Z").getTime();
+    return !isNaN(t) && now - t <= days * 86400 * 1000;
+  };
+  const acts7 = events.filter(e => e.kind === "activation" && isRecent(e.ts, 7)).length;
+  const assigns7 = events.filter(e => e.kind === "project_assigned" && isRecent(e.ts, 7)).length;
+  const unassigns7 = events.filter(e => e.kind === "project_unassigned" && isRecent(e.ts, 7)).length;
+  const netMoves = assigns7 - unassigns7;
+
+  // ── Anomalies (computed first because the issues pill in the header
+  //   needs the count, and the issues row renders above stats) ──────
+  const anomList = [];
+  for (const L of LAYER_ORDER) {
+    const s = p[L] || {};
+    if ((s.oldest_pending_hours || 0) > 48) anomList.push({sev: "alert", msg: `${LAYER_LABEL(L)}: oldest pending wait ${fmtHours(s.oldest_pending_hours)}`});
+    else if ((s.oldest_pending_hours || 0) > 24) anomList.push({sev: "warn", msg: `${LAYER_LABEL(L)}: oldest pending wait ${fmtHours(s.oldest_pending_hours)}`});
+    if ((s.pending || 0) > 30) anomList.push({sev: "warn", msg: `${LAYER_LABEL(L)}: queue depth ${s.pending} (>30)`});
+  }
+  const alertCount = anomList.filter(a => a.sev === "alert").length;
+  const warnCount  = anomList.filter(a => a.sev === "warn").length;
+
+  // Header issues pill
+  const pill = $("#digest-issues-pill");
+  if (anomList.length === 0) {
+    pill.className = "pill badge-PASS";
+    pill.textContent = "ALL CLEAR";
+    pill.classList.remove("hidden");
+  } else {
+    pill.className = `pill ${alertCount > 0 ? "badge-FAIL" : "badge-MINOR"}`;
+    pill.textContent = `${anomList.length} ISSUE${anomList.length === 1 ? "" : "S"}`;
+    pill.classList.remove("hidden");
+  }
+
+  // Anomalies block (above stats)
+  const anom = $("#digest-anomalies");
+  clearNode(anom);
+  if (anomList.length) {
+    anom.classList.remove("hidden");
+    for (const a of anomList) {
+      const cls = a.sev === "alert" ? "badge-FAIL" : "badge-MINOR";
+      anom.appendChild(el("div", {cls: "flex items-baseline gap-2 text-sm"}, [
+        el("span", {cls: `pill ${cls}`, text: a.sev.toUpperCase()}),
+        el("span", {cls: "text-[var(--text)]", text: a.msg}),
+      ]));
+    }
+  } else {
+    anom.classList.add("hidden");
+  }
+
+  // ── Hero metric: total pending across pipeline ──────────────────
+  // Severity bar driven by same thresholds the pipeline cards use.
+  const heroEl = $("#digest-hero");
+  heroEl.classList.remove("alert", "warn", "good");
+  if (alertCount > 0 || totalPending > 30) heroEl.classList.add("alert");
+  else if (warnCount > 0 || totalPending > 15) heroEl.classList.add("warn");
+  else heroEl.classList.add("good");
+  $("#digest-hero-value").textContent = String(totalPending);
+  $("#digest-hero-sub").textContent =
+    anomList.length === 0
+      ? `${cbs7} active CBs · pipeline healthy`
+      : `${alertCount} alert · ${warnCount} warn · ${cbs7} active CBs`;
+  // Delta indicator: surfaces oldest-wait when it's actionable.
+  const delta = $("#digest-hero-delta");
+  clearNode(delta);
+  if (oldestH > 24) {
+    delta.appendChild(el("span", {cls: "pill badge-MINOR", text: `oldest ${fmtHours(oldestH)}`}));
+  }
+
+  // ── Secondary stats (4 cards) ─────────────────────────────────
+  const stats = $("#digest-stats");
+  clearNode(stats);
+  const mk = (label, value, sev, sub) => {
+    const c = el("div", {cls: `stat-card ${sev || ''}`});
+    c.appendChild(el("div", {cls: "stat-label", text: label}));
+    c.appendChild(el("div", {cls: "stat-value", text: value}));
+    if (sub) c.appendChild(el("div", {cls: "stat-trend", text: sub}));
+    return c;
+  };
+  stats.appendChild(mk("Oldest wait", fmtHours(oldestH), oldestH > 48 ? "alert" : (oldestH > 24 ? "warn" : "")));
+  stats.appendChild(mk("Active CBs · 7d", String(cbs7), null, `${(SNAPSHOT.cbs || []).length} total`));
+  stats.appendChild(mk("Activations · 7d", String(acts7), acts7 > 0 ? "good" : "", acts7 > 0 ? "new contributors" : ""));
+  stats.appendChild(mk(
+    "Net moves · 7d",
+    `${netMoves >= 0 ? '+' : ''}${netMoves}`,
+    netMoves < 0 ? "warn" : (netMoves > 0 ? "good" : ""),
+    `${assigns7} in · ${unassigns7} out`,
+  ));
+}
+
+// ─── Re-audit shortlist (Data council) ───
+// Composite: surface CBs likely defective today.
+//   - tag in {thoth_bad_quality, thoth_onboarding_failed, thoth_rebirth_failed} AND tasks_7d >= 3
+//   - tasks_7d >= 10 AND courses_passed/courses_total < 1
+//   - is_primary_project AND tasks_7d == 0 AND last_activity older than 5 days
+// Render the trigger reason next to each entry so the rule is auditable.
+function _daysSince(ts) {
+  if (!ts) return 999;
+  const t = new Date((ts || "").replace(" ", "T") + "Z").getTime();
+  if (isNaN(t)) return 999;
+  return (Date.now() - t) / (86400 * 1000);
+}
+function renderReauditShortlist() {
+  const sec = $("#reaudit");
+  if (!SNAPSHOT || !SNAPSHOT.cbs) { sec.classList.add("hidden"); return; }
+  const flagged = [];
+  const BAD_TAGS = ["thoth_bad_quality", "thoth_onboarding_failed", "thoth_rebirth_failed"];
+  for (const c of SNAPSHOT.cbs) {
+    const reasons = [];
+    const tags = (c.tags_resolved || c.tags || []).map(t => String(t).toLowerCase());
+    const hasBadTag = tags.some(t => BAD_TAGS.some(b => t.includes(b)));
+    const tasks7 = c.tasks_7d || 0;
+    const cPass = c.courses_passed || 0;
+    const cTotal = c.courses_total || 0;
+    const dSince = _daysSince(c.last_activity);
+    const isThothPrimary = !!c.is_primary_project;
+    if (hasBadTag && tasks7 >= 3) reasons.push("quality-flagged tag + active");
+    if (tasks7 >= 10 && cTotal > 0 && cPass < cTotal) reasons.push(`courses incomplete (${cPass}/${cTotal})`);
+    if (isThothPrimary && tasks7 === 0 && dSince > 5) reasons.push(`Thoth-primary idle ${Math.round(dSince)}d`);
+    if (reasons.length) flagged.push({ cb: c, reasons });
+  }
+  // Sort by tasks_7d desc — busiest flagged CBs first, since they affect the most output.
+  flagged.sort((a, b) => (b.cb.tasks_7d || 0) - (a.cb.tasks_7d || 0));
+  if (!flagged.length) { sec.classList.add("hidden"); return; }
+  sec.classList.remove("hidden");
+  $("#reaudit-count").textContent = `${flagged.length} flagged`;
+  const list = $("#reaudit-list");
+  clearNode(list);
+  for (const { cb, reasons } of flagged.slice(0, 10)) {
+    const row = el("div", {cls: "flex items-baseline gap-3 px-3 py-2 rounded hover:bg-[var(--accent-bg)] cursor-pointer text-[12px]"});
+    row.appendChild(el("span", {cls: "mono text-[10px] text-[var(--muted)] w-16 flex-shrink-0", text: cb.cb_tag || "—"}));
+    row.appendChild(el("span", {cls: "truncate", style: {maxWidth: "220px"}, text: (cb.email || "").split("@")[0].split("+")[0]}));
+    row.appendChild(el("span", {cls: "country-pill", text: cb.country || "—"}));
+    if (cb.tier) row.appendChild(el("span", {cls: `tier-pill ${tierClass(cb.tier)}`, text: cb.tier}));
+    row.appendChild(el("span", {cls: "ml-auto text-[var(--muted)] text-[11px]", text: `${cb.tasks_7d || 0} tasks 7d`}));
+    row.appendChild(el("span", {cls: "pill badge-MINOR", text: reasons[0]}));
+    if (reasons.length > 1) row.appendChild(el("span", {cls: "text-[10px] text-[var(--muted)]", text: `+${reasons.length - 1}`}));
+    if (cb.user_id) row.addEventListener("click", () => openDrawer(cb.user_id, cb));
+    list.appendChild(row);
+  }
+}
+
+// ─── Pipeline ───
+function classifyLayer(s) {
+  const pending = s.pending || 0;
+  const oldH = s.oldest_pending_hours || 0;
+  if (pending > 30 || oldH > 48) return "alert";
+  if (pending > 15 || oldH > 24) return "warn";
+  return "healthy";
+}
+
+function renderPipeline(p) {
+  const grid = $("#pipeline-grid");
+  clearNode(grid);
+  let totalPending = 0;
+  for (const L of LAYER_ORDER) {
+    const s = p[L] || {pending:0, oldest_pending_hours:null};
+    totalPending += s.pending || 0;
+    const cls = classifyLayer(s);
+    const card = el("div", {cls: `lcard glass ${cls} flex flex-col gap-1`}, [
+      el("div", {cls: "flex items-baseline justify-between"}, [
+        el("span", {cls: "text-base font-bold mono", text: LAYER_LABEL(L)}),
+        (s.oldest_pending_hours || 0) > 48
+          ? el("span", {cls: "pill badge-FAIL", text: `${fmtHours(s.oldest_pending_hours)} oldest`})
+          : null,
+      ]),
+      el("div", {cls: "flex items-baseline gap-1.5"}, [
+        el("span", {cls: "text-2xl font-bold", text: String(s.pending || 0)}),
+        el("span", {cls: "text-[10px] text-[var(--muted)]", text: "pending"}),
+      ]),
+      el("div", {cls: "text-[10px] text-[var(--muted)]"}, [
+        el("span", {text: "oldest: "}),
+        el("span", {cls: "mono", text: fmtHours(s.oldest_pending_hours)}),
+      ]),
+    ]);
+    grid.appendChild(card);
+  }
+  $("#pipeline-summary").textContent = `${totalPending} pending across all layers`;
+}
+
+// ─── CB scorecard ───
+let SORT_KEY = "tasks_7d", SORT_DIR = "desc";
+function passesFilter(c) {
+  const q = $("#cb-filter").value.trim().toLowerCase();
+  if (q) {
+    const blob = `${c.email} ${c.country} ${c.tier} ${c.cb_tag}`.toLowerCase();
+    if (!blob.includes(q)) return false;
+  }
+  if ($("#active-only").checked && !c.tasks_7d) return false;
+  if ($("#thoth-only").checked && !c.is_primary_project) return false;
+  return true;
+}
+function compare(a, b) {
+  const va = a[SORT_KEY], vb = b[SORT_KEY];
+  let cmp = 0;
+  if (va == null && vb == null) cmp = 0;
+  else if (va == null) cmp = 1;
+  else if (vb == null) cmp = -1;
+  else if (typeof va === "number" && typeof vb === "number") cmp = va - vb;
+  else cmp = String(va).localeCompare(String(vb));
+  return SORT_DIR === "desc" ? -cmp : cmp;
+}
+function setSortIndicators() {
+  $$("th[data-sort]").forEach((th) => {
+    const arr = th.querySelector(".arr");
+    if (arr) arr.remove();
+    if (th.dataset.sort === SORT_KEY) {
+      th.appendChild(el("span", {cls: "arr", text: SORT_DIR === "desc" ? "▼" : "▲"}));
+    }
+  });
+}
+function renderScorecard() {
+  const tbody = $("#cb-tbody");
+  clearNode(tbody);
+  if (!SNAPSHOT) return;
+  let rows = SNAPSHOT.cbs.filter(passesFilter).sort(compare);
+  $("#cb-count").textContent = `${rows.length} of ${SNAPSHOT.cbs.length} CBs`;
+  if (!rows.length) {
+    tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs:{colspan: 10}, text: "No CBs match."})]));
+    return;
+  }
+  for (const c of rows) {
+    const tr = el("tr", {cls: "clickable", attrs: {"data-uid": c.user_id || ""}});
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: c.cb_tag}));
+    tr.appendChild(el("td", {text: c.email}));
+    {
+      const cc = el("td", {cls: "center"});
+      if (c.country) cc.appendChild(el("span", {cls: "country-pill", text: c.country}));
+      else cc.textContent = "—";
+      tr.appendChild(cc);
+    }
+    {
+      const tt = el("td");
+      if (c.tier) tt.appendChild(el("span", {cls: `tier-pill ${tierClass(c.tier)}`, text: c.tier}));
+      tr.appendChild(tt);
+    }
+    tr.appendChild(el("td", {cls: "text-center"},
+      [c.is_primary_project ? el("span", {cls: "pill badge-PASS", text: "✓"}) : el("span", {cls:"text-[var(--muted)]", text: "—"})]
+    ));
+    const t7 = el("td", {cls: "num font-semibold", text: String(c.tasks_7d)});
+    if (!c.tasks_7d) t7.style.color = "var(--muted)";
+    tr.appendChild(t7);
+    tr.appendChild(el("td", {cls: "num text-[var(--text-2)]", text: String(c.tasks_30d)}));
+    {
+      const cell = el("td", {cls: "num text-[10px]"});
+      if (c.courses_total) {
+        const span = el("span", {
+          cls: c.courses_passed === c.courses_total ? "" : "text-[var(--amber-fg)]",
+          text: `${c.courses_passed}/${c.courses_total}`,
+        });
+        span.title = (c.courses || []).map(co =>
+          `${co.name}${co.status ? ' ('+co.status+')' : ''}${co.completed_at ? ' '+co.completed_at : ''}`
+        ).join("\n");
+        cell.appendChild(span);
+      } else { cell.style.color = "var(--muted)"; cell.textContent = "—"; }
+      tr.appendChild(cell);
+    }
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: c.activated_at || ""}));
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: (c.last_activity || "").replace("T", " ")}));
+    if (c.user_id) tr.addEventListener("click", () => openDrawer(c.user_id, c));
+    tbody.appendChild(tr);
+  }
+}
+$$("th[data-sort]").forEach((th) => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.sort;
+    if (SORT_KEY === k) SORT_DIR = SORT_DIR === "desc" ? "asc" : "desc";
+    else { SORT_KEY = k; SORT_DIR = (k === "country" || k === "email" || k === "tier" || k === "cb_tag" || k === "activated_at" || k === "last_activity") ? "asc" : "desc"; }
+    setSortIndicators();
+    renderScorecard();
+  });
+});
+["#cb-filter","#active-only","#thoth-only"].forEach(id => {
+  $(id).addEventListener("input", renderScorecard);
+});
+
+// ─── Assignments ───
+let AS_SORT_KEY = "assigned_at", AS_SORT_DIR = "desc";
+function getFilteredAssigns() {
+  if (!SNAPSHOT) return [];
+  const q = $("#as-filter").value.trim().toLowerCase();
+  const activeOnly = $("#as-active-only").checked;
+  return (SNAPSHOT.assignments || []).filter(a => {
+    if (!withinWindow(a.assigned_at)) return false;
+    if (activeOnly && !a.status.startsWith("still")) return false;
+    if (!q) return true;
+    const blob = `${a.email} ${a.country} ${a.tier} ${a.capacity_req} ${a.assigned_by} ${a.cb_tag} ${a.status}`.toLowerCase();
+    return blob.includes(q);
+  }).sort((a, b) => {
+    const va = a[AS_SORT_KEY], vb = b[AS_SORT_KEY];
+    let cmp;
+    if (AS_SORT_KEY === "days_elapsed" || AS_SORT_KEY === "tasks_30d") {
+      const na = parseFloat(va) || 0, nb = parseFloat(vb) || 0; cmp = na - nb;
+    } else cmp = String(va || "").localeCompare(String(vb || ""));
+    return AS_SORT_DIR === "desc" ? -cmp : cmp;
+  });
+}
+function renderAssigns() {
+  const tbody = $("#as-tbody"); clearNode(tbody);
+  if (!SNAPSHOT) return;
+  const all = SNAPSHOT.assignments || [];
+  const rows = getFilteredAssigns();
+  $("#as-count").textContent = `${rows.length} of ${all.length}`;
+  const stillActive = all.filter(a => a.status.startsWith("still")).length;
+  const reassign = all.filter(a => a.onboarding === "re-assignment").length;
+  const firstTime = all.filter(a => a.onboarding === "first time").length;
+  $("#as-summary").textContent = `${all.length} assignments · ${stillActive} still on Thoth · ${firstTime} first-time · ${reassign} re-assignments`;
+  if (!rows.length) { tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs:{colspan: 15}, text: "No assignments match."})])); return; }
+  for (const a of rows) {
+    const tr = el("tr");
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--text)]", text: (a.assigned_at || "").replace("T", " ")}));
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: a.cb_tag || ""}));
+    tr.appendChild(el("td", {text: a.email || ""}));
+    { const cc = el("td", {cls: "center"}); if (a.country) cc.appendChild(el("span", {cls: "country-pill", text: a.country})); else cc.textContent = "—"; tr.appendChild(cc); }
+    { const tt = el("td"); if (a.tier) tt.appendChild(el("span", {cls: `tier-pill ${tierClass(a.tier)}`, text: a.tier})); tr.appendChild(tt); }
+    tr.appendChild(el("td", {cls: "text-[10px]", text: a.assignment_type || ""}));
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: a.capacity_req || ""}));
+    tr.appendChild(el("td", {cls: "text-[10px] text-[var(--muted)]", text: a.assigned_by || ""}));
+    const statusCell = el("td", {cls: "text-[10px]"});
+    if (a.status.startsWith("still")) statusCell.appendChild(el("span", {cls: "pill badge-PASS", text: "ACTIVE"}));
+    else if (a.status.startsWith("scheduled")) statusCell.appendChild(el("span", {cls: "pill badge-INFO", text: "SCHEDULED"}));
+    else statusCell.appendChild(el("span", {cls: "pill badge-MINOR", text: a.status.toUpperCase()}));
+    tr.appendChild(statusCell);
+    const d = parseFloat(a.days_elapsed);
+    const daysCell = el("td", {cls: "num font-semibold", text: a.days_elapsed ? `${a.days_elapsed}d` : "—"});
+    if (a.status.startsWith("unassigned") && !isNaN(d) && d < 1) daysCell.style.color = "var(--red-fg)";
+    tr.appendChild(daysCell);
+    const onbCell = el("td", {cls: "text-[10px]"});
+    if (a.onboarding === "first time") onbCell.appendChild(el("span", {cls: "pill badge-INFO", text: "FIRST"}));
+    else if (a.onboarding === "re-assignment") onbCell.appendChild(el("span", {cls: "pill", style:{background:"var(--accent-bg)", color:"var(--text-2)"}, text: "RE-ASSIGN"}));
+    else onbCell.textContent = a.onboarding || "";
+    tr.appendChild(onbCell);
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: a.first_active_at || ""}));
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: (a.last_activity || "").replace("T", " ")}));
+    tr.appendChild(el("td", {cls: "num", text: a.tasks_30d ? String(a.tasks_30d) : "—"}));
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: a.courses || ""}));
+    tbody.appendChild(tr);
+  }
+}
+$$("[data-as-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.asSort;
+    if (AS_SORT_KEY === k) AS_SORT_DIR = AS_SORT_DIR === "desc" ? "asc" : "desc";
+    else { AS_SORT_KEY = k; AS_SORT_DIR = "desc"; }
+    renderAssigns();
+  });
+});
+$("#as-filter").addEventListener("input", renderAssigns);
+$("#as-active-only").addEventListener("change", renderAssigns);
+
+// ─── Unassignments ───
+let UA_SORT_KEY = "unassigned_at", UA_SORT_DIR = "desc";
+function getFilteredUnassigns() {
+  if (!SNAPSHOT) return [];
+  const q = $("#ua-filter").value.trim().toLowerCase();
+  return (SNAPSHOT.unassignments || []).filter(u => {
+    if (!withinWindow(u.unassigned_at)) return false;
+    if (!q) return true;
+    const blob = `${u.email} ${u.country} ${u.tier} ${u.capacity_req} ${u.moved_away_by} ${u.cb_tag}`.toLowerCase();
+    return blob.includes(q);
+  }).sort((a, b) => {
+    const va = a[UA_SORT_KEY], vb = b[UA_SORT_KEY];
+    let cmp;
+    if (UA_SORT_KEY === "days_active" || UA_SORT_KEY === "tasks_30d") {
+      const na = parseFloat(va) || 0, nb = parseFloat(vb) || 0; cmp = na - nb;
+    } else cmp = String(va || "").localeCompare(String(vb || ""));
+    return UA_SORT_DIR === "desc" ? -cmp : cmp;
+  });
+}
+function renderUnassigns() {
+  const tbody = $("#ua-tbody"); clearNode(tbody);
+  if (!SNAPSHOT) return;
+  const all = SNAPSHOT.unassignments || [];
+  const rows = getFilteredUnassigns();
+  $("#ua-count").textContent = `${rows.length} of ${all.length}`;
+  const now = Date.now();
+  const within = (ts, days) => { const t = new Date((ts || "").replace(" ", "T") + "Z").getTime(); return !isNaN(t) && now - t <= days * 86400 * 1000; };
+  const w7 = all.filter(u => within(u.unassigned_at, 7)).length;
+  const w14 = all.length;
+  const days = all.map(u => parseFloat(u.days_active)).filter(n => !isNaN(n));
+  const avgDays = days.length ? (days.reduce((a, b) => a + b, 0) / days.length) : 0;
+  $("#ua-summary").textContent = `${w7} this week · ${w14} last 14 days · avg ${avgDays.toFixed(1)} days on Thoth before unassign`;
+  if (!rows.length) { tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs:{colspan: 13}, text: "No unassignments match."})])); return; }
+  for (const u of rows) {
+    const tr = el("tr");
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--text)]", text: (u.unassigned_at || "").replace("T", " ")}));
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: u.cb_tag || ""}));
+    tr.appendChild(el("td", {text: u.email || ""}));
+    { const cc = el("td", {cls: "center"}); if (u.country) cc.appendChild(el("span", {cls: "country-pill", text: u.country})); else cc.textContent = "—"; tr.appendChild(cc); }
+    { const tt = el("td"); if (u.tier) tt.appendChild(el("span", {cls: `tier-pill ${tierClass(u.tier)}`, text: u.tier})); tr.appendChild(tt); }
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: (u.assigned_at || "").replace("T", " ")}));
+    const d = parseFloat(u.days_active);
+    const daysCell = el("td", {cls: "num font-semibold", text: u.days_active ? `${u.days_active}d` : "—"});
+    if (!isNaN(d) && d < 1) daysCell.style.color = "var(--red-fg)";
+    else if (!isNaN(d) && d < 3) daysCell.style.color = "var(--amber-fg)";
+    tr.appendChild(daysCell);
+    tr.appendChild(el("td", {cls: "text-[10px]", text: u.assignment_type || ""}));
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: u.capacity_req || ""}));
+    tr.appendChild(el("td", {cls: "text-[10px] text-[var(--muted)]", text: u.moved_away_by || ""}));
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: (u.last_activity || "").replace("T", " ")}));
+    tr.appendChild(el("td", {cls: "num", text: u.tasks_30d ? String(u.tasks_30d) : "—"}));
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: u.courses || ""}));
+    tbody.appendChild(tr);
+  }
+}
+$$("[data-ua-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.uaSort;
+    if (UA_SORT_KEY === k) UA_SORT_DIR = UA_SORT_DIR === "desc" ? "asc" : "desc";
+    else { UA_SORT_KEY = k; UA_SORT_DIR = "desc"; }
+    renderUnassigns();
+  });
+});
+$("#ua-filter").addEventListener("input", renderUnassigns);
+
+// ─── Reviewers ───
+let RV_SORT_KEY = "l0_30d", RV_SORT_DIR = "desc";
+function getFilteredReviewers() {
+  if (!SNAPSHOT) return [];
+  const q = ($("#rv-filter").value || "").trim().toLowerCase();
+  const cbOnly = $("#rv-cb-only").checked;
+  const permedOnly = $("#rv-permed-only").checked;
+  const activeOnly = $("#rv-active-only").checked;
+  return (SNAPSHOT.reviewers || []).filter(r => {
+    if (cbOnly && r.is_fte) return false;
+    if (permedOnly && !(r.permed_l0 || r.permed_l10 || r.permed_l12)) return false;
+    if (activeOnly && !((r.l0_30d + r.l10_30d + r.l12_30d) > 0)) return false;
+    if (!q) return true;
+    const blob = `${r.email} ${r.country} ${r.permed_at} ${r.cb_tag}`.toLowerCase();
+    return blob.includes(q);
+  }).sort((a, b) => {
+    let cmp;
+    if (["l0_30d","l0_7d","l10_30d","l12_30d","attempt_30d"].includes(RV_SORT_KEY)) {
+      cmp = (a[RV_SORT_KEY] || 0) - (b[RV_SORT_KEY] || 0);
+    } else if (RV_SORT_KEY === "role") {
+      cmp = String(a.is_fte ? "FTE" : "CB").localeCompare(b.is_fte ? "FTE" : "CB");
+    } else if (RV_SORT_KEY === "status") {
+      const sa = a.disabled ? "disabled" : a.suspended ? "suspended" : "active";
+      const sb = b.disabled ? "disabled" : b.suspended ? "suspended" : "active";
+      cmp = sa.localeCompare(sb);
+    } else {
+      cmp = String(a[RV_SORT_KEY] || "").localeCompare(String(b[RV_SORT_KEY] || ""));
+    }
+    return RV_SORT_DIR === "desc" ? -cmp : cmp;
+  });
+}
+
+function renderReviewerSummary() {
+  const sum = (SNAPSHOT && SNAPSHOT.reviewer_summary) || {};
+  const cards = [
+    {label: "Permed at L0",     value: sum.permed_l0_total || 0,
+     sub: `${sum.cb_active_l0_30d || 0} CBs · ${sum.fte_active_l0_30d || 0} FTEs active 30d`},
+    {label: "Permed at L10",    value: sum.permed_l10_total || 0,
+     sub: `${sum.active_l10_30d || 0} active 30d`},
+    {label: "Permed at L12",    value: sum.permed_l12_total || 0,
+     sub: `${sum.active_l12_30d || 0} active 30d`},
+    {label: "Permed-but-dormant L0", value: sum.permed_l0_dormant || 0,
+     sub: "0 reviews in 30d (reactivation pool)"},
+  ];
+  const container = $("#rv-summary-cards");
+  clearNode(container);
+  for (const c of cards) {
+    const card = el("div", {cls: "glass p-3"});
+    card.appendChild(el("div", {cls: "text-[10px] uppercase tracking-wider text-[var(--muted)]", text: c.label}));
+    card.appendChild(el("div", {cls: "text-2xl font-semibold mt-1", text: String(c.value)}));
+    card.appendChild(el("div", {cls: "text-[10px] text-[var(--text-2)] mt-0.5", text: c.sub}));
+    container.appendChild(card);
+  }
+}
+
+function renderReviewers() {
+  renderReviewerSummary();
+  const tbody = $("#rv-tbody"); clearNode(tbody);
+  if (!SNAPSHOT) return;
+  const all = SNAPSHOT.reviewers || [];
+  const rows = getFilteredReviewers();
+  $("#rv-count").textContent = `${rows.length} of ${all.length}`;
+  const sum = SNAPSHOT.reviewer_summary || {};
+  $("#rv-summary").textContent =
+    `${sum.permed_l0_total || 0} permed L0 · ${sum.active_l0_30d || 0} active L0 (30d) · ` +
+    `${sum.permed_l10_total || 0} L10 · ${sum.permed_l12_total || 0} L12`;
+
+  if (!rows.length) {
+    tbody.appendChild(el("tr", {}, [el("td", {attrs:{colspan:12}, cls:"text-center text-[var(--muted)] py-6", text:"No reviewers match"})]));
+    return;
+  }
+
+  for (const r of rows) {
+    const tr = el("tr");
+    tr.appendChild(el("td", {cls: "text-[11px]", text: r.email || "?"}));
+    tr.appendChild(el("td", {cls: "center mono text-[10px]", text: r.country || "?"}));
+
+    // Role badge
+    const roleCell = el("td", {cls: "text-[10px]"});
+    const roleSpan = el("span", {cls: "pill"});
+    if (r.is_fte) {
+      roleSpan.textContent = "FTE";
+      roleSpan.style.background = "var(--info-bg)";
+      roleSpan.style.color = "var(--info-fg)";
+    } else {
+      roleSpan.textContent = "CB";
+      roleSpan.style.background = "var(--accent-bg)";
+      roleSpan.style.color = "var(--text-2)";
+    }
+    roleCell.appendChild(roleSpan);
+    tr.appendChild(roleCell);
+
+    // Permed at
+    const permCell = el("td", {cls: "text-[10px] mono", text: r.permed_at || "—"});
+    if (r.permed_l0 || r.permed_l10 || r.permed_l12) permCell.style.color = "var(--green-fg)";
+    tr.appendChild(permCell);
+
+    // Status
+    const statCell = el("td", {cls: "text-[10px]"});
+    if (r.disabled) {
+      const s = el("span", {cls: "pill"}); s.textContent = "DISABLED";
+      s.style.background = "var(--red-bg)"; s.style.color = "var(--red-fg)";
+      statCell.appendChild(s);
+    } else if (r.suspended) {
+      const s = el("span", {cls: "pill"}); s.textContent = "SUSPENDED";
+      s.style.background = "var(--amber-bg)"; s.style.color = "var(--amber-fg)";
+      statCell.appendChild(s);
+    } else {
+      statCell.textContent = "—";
+      statCell.style.color = "var(--muted)";
+    }
+    tr.appendChild(statCell);
+
+    // L0 30d / 7d / last
+    const l0Cell = el("td", {cls: "num font-semibold", text: r.l0_30d ? String(r.l0_30d) : "—"});
+    if (r.l0_30d > 0) l0Cell.style.color = "var(--green-fg)";
+    tr.appendChild(l0Cell);
+    tr.appendChild(el("td", {cls: "num", text: r.l0_7d ? String(r.l0_7d) : "—"}));
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: (r.l0_last || "").replace("T", " ").slice(0,10)}));
+
+    // L10 / L12 / L-1
+    tr.appendChild(el("td", {cls: "num", text: r.l10_30d ? String(r.l10_30d) : "—"}));
+    tr.appendChild(el("td", {cls: "num", text: r.l12_30d ? String(r.l12_30d) : "—"}));
+    tr.appendChild(el("td", {cls: "num", text: r.attempt_30d ? String(r.attempt_30d) : "—"}));
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: (r.attempt_last || "").replace("T", " ").slice(0,10)}));
+
+    tbody.appendChild(tr);
+  }
+}
+
+$$("[data-rv-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.rvSort;
+    if (RV_SORT_KEY === k) RV_SORT_DIR = RV_SORT_DIR === "desc" ? "asc" : "desc";
+    else { RV_SORT_KEY = k; RV_SORT_DIR = "desc"; }
+    renderReviewers();
+  });
+});
+$("#rv-filter").addEventListener("input", renderReviewers);
+$("#rv-cb-only").addEventListener("change", renderReviewers);
+$("#rv-permed-only").addEventListener("change", renderReviewers);
+$("#rv-active-only").addEventListener("change", renderReviewers);
+
+// ─── Movements ───
+const MV_KIND_STYLE = {
+  ASSIGN:      { bg: "var(--green-bg)", fg: "var(--green-fg)" },
+  UNASSIGN:    { bg: "var(--amber-bg)", fg: "var(--amber-fg)" },
+  ACTIVATE:    { bg: "var(--info-bg)",  fg: "var(--info-fg)"  },
+  COURSE_PASS: { bg: "var(--green-bg)", fg: "var(--green-fg)" },
+  PAUSE:       { bg: "var(--red-bg)",   fg: "var(--red-fg)"   },
+};
+let MV_SORT_KEY = "when", MV_SORT_DIR = "desc";
+function getFilteredMovements() {
+  if (!SNAPSHOT) return [];
+  const enabled = new Set($$(".mv-kind:checked").map(cb => cb.dataset.kind));
+  const q = $("#mv-filter").value.trim().toLowerCase();
+  return (SNAPSHOT.movements || []).filter(m => {
+    if (!withinWindow(m.when)) return false;
+    if (!enabled.has(m.type)) return false;
+    if (q) {
+      const blob = `${m.cb_tag} ${m.email} ${m.country} ${m.tier} ${m.details} ${m.by}`.toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) => {
+    const va = a[MV_SORT_KEY] || "", vb = b[MV_SORT_KEY] || "";
+    let cmp = String(va).localeCompare(String(vb));
+    return MV_SORT_DIR === "desc" ? -cmp : cmp;
+  });
+}
+function renderMovements() {
+  const tbody = $("#mv-tbody"); clearNode(tbody);
+  if (!SNAPSHOT) return;
+  const rows = getFilteredMovements();
+  $("#mv-count").textContent = `${rows.length} of ${(SNAPSHOT.movements || []).length}`;
+  if (!rows.length) { tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs:{colspan: 8}, text: "No movements match."})])); return; }
+  for (const m of rows) {
+    const sty = MV_KIND_STYLE[m.type] || {bg: "var(--accent-bg)", fg: "var(--text)"};
+    const tr = el("tr");
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: (m.when || "").replace("T", " ")}));
+    tr.appendChild(el("td", {}, [el("span", {cls: "pill", style: {background: sty.bg, color: sty.fg}, text: m.type})]));
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: m.cb_tag || "—"}));
+    tr.appendChild(el("td", {text: m.email || ""}));
+    { const cc = el("td", {cls: "center"}); if (m.country) cc.appendChild(el("span", {cls: "country-pill", text: m.country})); else cc.textContent = "—"; tr.appendChild(cc); }
+    { const tt = el("td"); if (m.tier) tt.appendChild(el("span", {cls: `tier-pill ${tierClass(m.tier)}`, text: m.tier})); tr.appendChild(tt); }
+    tr.appendChild(el("td", {cls: "text-[11px]", text: m.details || ""}));
+    tr.appendChild(el("td", {cls: "text-[10px] text-[var(--muted)]", text: m.by || ""}));
+    tbody.appendChild(tr);
+  }
+}
+$$("[data-mv-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.mvSort;
+    if (MV_SORT_KEY === k) MV_SORT_DIR = MV_SORT_DIR === "desc" ? "asc" : "desc";
+    else { MV_SORT_KEY = k; MV_SORT_DIR = "desc"; }
+    renderMovements();
+  });
+});
+$("#mv-filter").addEventListener("input", renderMovements);
+$$(".mv-kind").forEach(cb => cb.addEventListener("change", renderMovements));
+
+// ─── Event feed (compact) ───
+const KIND_STYLE = {
+  pause: { tag: "PAUSE", bg: "var(--red-bg)", fg: "var(--red-fg)" },
+  activation: { tag: "ACTIVATE", bg: "var(--green-bg)", fg: "var(--green-fg)" },
+  course_pass: { tag: "COURSE", bg: "var(--info-bg)", fg: "var(--info-fg)" },
+  project_assigned: { tag: "ASSIGN", bg: "var(--green-bg)", fg: "var(--green-fg)" },
+  project_unassigned: { tag: "UNASSIGN", bg: "var(--amber-bg)", fg: "var(--amber-fg)" },
+};
+function renderEvents() {
+  const list = $("#event-list"); clearNode(list);
+  if (!SNAPSHOT) return;
+  const enabled = new Set($$(".ev-filter:checked").map(cb => cb.dataset.kind));
+  const events = (SNAPSHOT.events || []).filter(e => withinWindow(e.ts) && enabled.has(e.kind));
+  $("#ev-count").textContent = `${events.length} of ${(SNAPSHOT.events || []).length} events`;
+  if (!events.length) { list.appendChild(el("p", {cls: "text-[var(--muted)] text-center py-4", text: "No events match."})); return; }
+  for (const e of events) {
+    const sty = KIND_STYLE[e.kind] || {tag: "EVENT", bg: "var(--accent-bg)", fg: "var(--text)"};
+    list.appendChild(el("div", {cls: "flex items-baseline gap-3 px-2 py-1 hover:bg-[var(--accent-bg)] rounded"}, [
+      el("span", {cls: "mono text-[10px] text-[var(--muted)] w-32 flex-shrink-0", text: (e.ts || "").replace("T", " ").slice(0, 16)}),
+      el("span", {cls: "pill flex-shrink-0", style: {background: sty.bg, color: sty.fg}, text: sty.tag}),
+      el("span", {cls: "text-[var(--text)]", text: e.label || ""}),
+    ]));
+  }
+}
+$$(".ev-filter").forEach(cb => cb.addEventListener("change", renderEvents));
+
+// ─── SSOT ───
+let SSOT_SORT_KEY = "tp_l7d", SSOT_SORT_DIR = "desc";
+const TAG_STYLE = {
+  super_attempter: { bg: "var(--green-bg)", fg: "var(--green-fg)" },
+  thoth_required: { bg: "var(--info-bg)", fg: "var(--info-fg)" },
+  thoth_trusted: { bg: "var(--green-bg)", fg: "var(--green-fg)" },
+  thoth_onboarded: { bg: "var(--info-bg)", fg: "var(--info-fg)" },
+  throttle_good: { bg: "var(--green-bg)", fg: "var(--green-fg)" },
+  throttle_regular: { bg: "var(--amber-bg)", fg: "var(--amber-fg)" },
+  throttle_new: { bg: "var(--amber-bg)", fg: "var(--amber-fg)" },
+  thoth_bad_quality: { bg: "var(--red-bg)", fg: "var(--red-fg)" },
+  thoth_onboarding_failed: { bg: "var(--red-bg)", fg: "var(--red-fg)" },
+  thoth_active: { bg: "var(--accent-bg)", fg: "var(--text-2)" },
+};
+function fmtPdr(v) { return v == null ? "—" : `${(v * 100).toFixed(0)}%`; }
+function getFilteredSSOT() {
+  if (!SSOT_DATA) return [];
+  const q = $("#ssot-filter").value.trim().toLowerCase();
+  return (SSOT_DATA.contributors || []).filter(c => {
+    if (!q) return true;
+    const blob = `${c.email} ${c.name} ${c.country} ${c.tag} ${c.is_reviewer || ''} ${c.squad || ''} ${c.direct_assigned_project} ${c.chosen_project}`.toLowerCase();
+    return blob.includes(q);
+  }).sort((a, b) => {
+    const va = a[SSOT_SORT_KEY], vb = b[SSOT_SORT_KEY];
+    let cmp;
+    if (typeof va === "number" || typeof vb === "number") cmp = (va == null ? -Infinity : va) - (vb == null ? -Infinity : vb);
+    else cmp = String(va || "").localeCompare(String(vb || ""));
+    return SSOT_SORT_DIR === "desc" ? -cmp : cmp;
+  });
+}
+function renderSSOT() {
+  const tbody = $("#ssot-tbody"); clearNode(tbody);
+  if (!SSOT_DATA) return;
+  const all = SSOT_DATA.contributors || [];
+  const rows = getFilteredSSOT();
+  $("#ssot-count").textContent = `${rows.length} of ${all.length}`;
+  $("#tab-ssot-count").textContent = all.length;
+  const totalTp = all.reduce((s, c) => s + (c.tp_l7d || 0), 0);
+  const totalQc = all.reduce((s, c) => s + (c.qc_n || 0), 0);
+  const fails = all.filter(c => c.qc_pdr != null && c.qc_pdr >= 0.4);
+  $("#ssot-summary").textContent = `${all.length} active CBs · ${totalTp} attempts last 7d · ${totalQc} GQA audits · ${fails.length} CB(s) with QC PDR ≥ 40%`;
+  if (!rows.length) { tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs:{colspan: 22}, text: "No matches."})])); return; }
+  for (const c of rows) {
+    const tr = el("tr", {cls: "clickable", attrs: {"data-uid": c.contributor_id || ""}});
+    tr.appendChild(el("td", {cls: "text-[12px]", text: c.email || ""}));
+    tr.appendChild(el("td", {cls: "text-[11px] text-[var(--text-2)]", text: c.name || ""}));
+    { const cc = el("td", {cls: "center"}); if (c.country) cc.appendChild(el("span", {cls: "country-pill", text: c.country})); else cc.textContent = "—"; tr.appendChild(cc); }
+    { const tt = el("td"); if (c.tag) { const sty = TAG_STYLE[c.tag] || TAG_STYLE.thoth_active; tt.appendChild(el("span", {cls: "pill", style: {background: sty.bg, color: sty.fg}, text: c.tag})); } tr.appendChild(tt); }
+    tr.appendChild(el("td", {cls: "center text-[10px]"}, c.is_reviewer ? [el("span", {cls: "pill badge-INFO", text: "REV"})] : [el("span", {text: "—", cls: "text-[var(--muted)]"})]));
+    tr.appendChild(el("td", {cls: "center mono text-[10px]", text: c.squad || "—"}));
+    tr.appendChild(el("td", {cls: "text-[10px]", text: c.direct_assigned_project || ""}));
+    tr.appendChild(el("td", {cls: "text-[10px]", text: c.chosen_project || ""}));
+    tr.appendChild(el("td", {cls: "num text-[10px]", text: c.qc_n ? String(c.qc_n) : "—"}));
+    const pdrCell = el("td", {cls: "num text-[10px] font-semibold", text: fmtPdr(c.qc_pdr)});
+    if (c.qc_pdr != null) {
+      if (c.qc_pdr >= 0.4) pdrCell.style.color = "var(--red-fg)";
+      else if (c.qc_pdr >= 0.2) pdrCell.style.color = "var(--amber-fg)";
+      else pdrCell.style.color = "var(--green-fg)";
+    } else pdrCell.style.color = "var(--muted)";
+    tr.appendChild(pdrCell);
+    const lastPdrCell = el("td", {cls: "num text-[10px] font-semibold", text: fmtPdr(c.last_3_pdr)});
+    if (c.last_3_pdr != null) {
+      if (c.last_3_pdr >= 0.4) lastPdrCell.style.color = "var(--red-fg)";
+      else if (c.last_3_pdr >= 0.2) lastPdrCell.style.color = "var(--amber-fg)";
+      else lastPdrCell.style.color = "var(--green-fg)";
+    } else lastPdrCell.style.color = "var(--muted)";
+    tr.appendChild(lastPdrCell);
+    tr.appendChild(el("td", {cls: "num font-semibold", text: c.tp_l7d ? String(c.tp_l7d) : "—"}));
+    tr.appendChild(el("td", {cls: "num text-[var(--text-2)]", text: c.avg_tp ? c.avg_tp.toFixed(1) : "—"}));
+    tr.appendChild(el("td", {cls: "num", text: `${(c.active_rate * 100).toFixed(0)}%`}));
+    {
+      const lintCell = el("td", {cls: "center"});
+      if (c.latest_attempt_id) {
+        const a = el("a", {cls: "pill", attrs: {
+          href: `https://goldcheckervercel.vercel.app/?attempt_id=${encodeURIComponent(c.latest_attempt_id)}`,
+          target: "_blank", rel: "noopener",
+          title: `Lint ${c.latest_attempt_id} (last attempt: ${c.latest_attempted_at || "—"})`,
+        }, style: {background: "var(--accent-bg)", color: "var(--bookcloth)", textDecoration: "none"}, text: "→ Lint"});
+        a.addEventListener("click", (e) => e.stopPropagation());
+        lintCell.appendChild(a);
+      } else lintCell.appendChild(el("span", {cls: "text-[var(--muted)] text-[10px]", text: "—"}));
+      tr.appendChild(lintCell);
+    }
+    for (const d of ["tp_d6","tp_d5","tp_d4","tp_d3","tp_d2","tp_d1","tp_d0"]) {
+      const v = c[d] || 0;
+      const cell = el("td", {cls: "num text-[10px]", text: v ? String(v) : "·"});
+      if (!v) cell.style.color = "var(--muted)";
+      tr.appendChild(cell);
+    }
+    if (c.contributor_id) tr.addEventListener("click", () => openDrawer(c.contributor_id, c));
+    tbody.appendChild(tr);
+  }
+}
+$$("[data-ssot-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.ssotSort;
+    if (SSOT_SORT_KEY === k) SSOT_SORT_DIR = SSOT_SORT_DIR === "desc" ? "asc" : "desc";
+    else { SSOT_SORT_KEY = k; SSOT_SORT_DIR = "desc"; }
+    renderSSOT();
+  });
+});
+$("#ssot-filter").addEventListener("input", renderSSOT);
+
+async function loadSSOT(force) {
+  $("#ssot-tbody").innerHTML = '';
+  $("#ssot-tbody").appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs:{colspan: 22}, text: "Loading SSOT (heavy query)…"})]));
+  try {
+    const r = await api("/ssot", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    SSOT_DATA = d;
+    renderSSOT();
+    renderSquads();
+    if (SSOT_VIEW === "scatter") renderSSOTScatter();
+  } catch (e) {
+    $("#ssot-tbody").innerHTML = '';
+    $("#ssot-tbody").appendChild(el("tr", {}, [el("td", {cls: "text-center text-red-700 py-6", attrs:{colspan: 22}, text: `Error: ${e}`})]));
+  }
+}
+$("#ssot-refresh").addEventListener("click", () => loadSSOT(true));
+
+// ─── Squads ───
+const SQUAD_COLORS = {
+  A: { bg: "#DCEFE3", fg: "#1F5D38" },
+  B: { bg: "#E5EFFA", fg: "#1A4D80" },
+  C: { bg: "#FDF1E0", fg: "#7A4B0F" },
+  D: { bg: "#FCE7E5", fg: "#7C2A24" },
+};
+let SQ_SORT_KEY = "tp_l7d", SQ_SORT_DIR = "desc";
+function getSSOTBySquad() {
+  if (!SSOT_DATA) return {};
+  const grouped = { A: [], B: [], C: [], D: [], "—": [] };
+  for (const c of (SSOT_DATA.contributors || [])) {
+    const s = c.squad || "—";
+    (grouped[s] || grouped["—"]).push(c);
+  }
+  return grouped;
+}
+function renderSquads() {
+  if (!SSOT_DATA) return;
+  const grid = $("#squad-grid"); clearNode(grid);
+  const grouped = getSSOTBySquad();
+  let totalIn = 0;
+  for (const sq of ["A", "B", "C", "D"]) {
+    const members = grouped[sq] || [];
+    totalIn += members.length;
+    const total7d = members.reduce((s, c) => s + (c.tp_l7d || 0), 0);
+    const avgRate = members.length ? (members.reduce((s, c) => s + (c.active_rate || 0), 0) / members.length) : 0;
+    const reviewers = members.filter(c => c.is_reviewer).length;
+    const pdrRows = members.filter(c => c.qc_pdr != null);
+    const avgPdr = pdrRows.length ? (pdrRows.reduce((s, c) => s + c.qc_pdr, 0) / pdrRows.length) : null;
+    const sty = SQUAD_COLORS[sq];
+    const card = el("div", {cls: "glass p-4 flex flex-col gap-2", style:{borderLeft: `4px solid ${sty.fg}`}}, [
+      el("div", {cls: "flex items-baseline justify-between"}, [
+        el("div", {cls: "flex items-baseline gap-2"}, [
+          el("span", {cls: "pill", style:{background: sty.bg, color: sty.fg}, text: `Squad ${sq}`}),
+          el("span", {cls: "text-2xl font-bold", text: String(members.length)}),
+          el("span", {cls: "text-[10px] text-[var(--muted)]", text: "members"}),
+        ]),
+        reviewers ? el("span", {cls: "pill badge-INFO", text: `${reviewers} REV`}) : null,
+      ]),
+      el("div", {cls: "grid grid-cols-3 gap-1.5 text-[11px]"}, [
+        el("div", {cls: "text-[var(--text-2)]"}, [
+          el("div", {cls: "text-[10px] text-[var(--muted)] uppercase tracking-wider", text: "7d total"}),
+          el("div", {cls: "text-base font-semibold mt-0.5", text: String(total7d)}),
+        ]),
+        el("div", {cls: "text-[var(--text-2)]"}, [
+          el("div", {cls: "text-[10px] text-[var(--muted)] uppercase tracking-wider", text: "avg active"}),
+          el("div", {cls: "text-base font-semibold mt-0.5", text: `${(avgRate * 100).toFixed(0)}%`}),
+        ]),
+        el("div", {cls: "text-[var(--text-2)]"}, [
+          el("div", {cls: "text-[10px] text-[var(--muted)] uppercase tracking-wider", text: "avg PDR"}),
+          el("div", {cls: "text-base font-semibold mt-0.5", text: avgPdr != null ? `${(avgPdr * 100).toFixed(0)}%` : "—"}),
+        ]),
+      ]),
+      members.length ? el("div", {cls: "mt-1 border-t border-[var(--border-lt)] pt-2"}, [
+        el("div", {cls: "text-[10px] text-[var(--muted)] uppercase tracking-wider mb-1", text: "top contributors"}),
+        ...members.slice(0).sort((a, b) => b.tp_l7d - a.tp_l7d).slice(0, 3).map(c => el("div", {cls: "flex items-baseline justify-between text-[11px] py-0.5"}, [
+          el("span", {cls: "text-[var(--text)] truncate", style: {maxWidth: "180px"}, text: c.email.split("@")[0].split("+")[0]}),
+          el("span", {cls: "mono text-[var(--muted)]", text: `${c.tp_l7d}d`}),
+        ])),
+      ]) : null,
+    ]);
+    grid.appendChild(card);
+  }
+  const unsq = grouped["—"] || [];
+  if (unsq.length) {
+    const total7d = unsq.reduce((s, c) => s + (c.tp_l7d || 0), 0);
+    const card = el("div", {cls: "glass p-4 col-span-1 md:col-span-2 lg:col-span-4", style:{borderLeft: "4px solid #9C948A"}}, [
+      el("div", {cls: "flex items-baseline gap-2"}, [
+        el("span", {cls: "pill", style:{background: "#F0EBE4", color: "#5C554C"}, text: "No squad"}),
+        el("span", {cls: "text-base font-bold", text: String(unsq.length)}),
+        el("span", {cls: "text-[10px] text-[var(--muted)]", text: `members · ${total7d} attempts last 7d`}),
+      ]),
+    ]);
+    grid.appendChild(card);
+  }
+  $("#tab-sq-count").textContent = totalIn;
+  renderSquadTable();
+}
+function renderSquadTable() {
+  const tbody = $("#sq-tbody"); clearNode(tbody);
+  if (!SSOT_DATA) return;
+  let rows = (SSOT_DATA.contributors || []).filter(c => c.squad);
+  rows.sort((a, b) => {
+    if (a.squad !== b.squad) return a.squad.localeCompare(b.squad);
+    const va = a[SQ_SORT_KEY], vb = b[SQ_SORT_KEY];
+    let cmp;
+    if (typeof va === "number" || typeof vb === "number") cmp = (va == null ? -Infinity : va) - (vb == null ? -Infinity : vb);
+    else cmp = String(va || "").localeCompare(String(vb || ""));
+    return SQ_SORT_DIR === "desc" ? -cmp : cmp;
+  });
+  $("#sq-count").textContent = `${rows.length} CBs`;
+  if (!rows.length) { tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs:{colspan: 9}, text: "No CBs in any squad."})])); return; }
+  for (const c of rows) {
+    const tr = el("tr"); const sty = SQUAD_COLORS[c.squad];
+    { const td = el("td", {cls: "center"}); td.appendChild(el("span", {cls: "pill", style:{background: sty.bg, color: sty.fg}, text: c.squad})); tr.appendChild(td); }
+    tr.appendChild(el("td", {text: c.email || ""}));
+    { const cc = el("td", {cls: "center"}); if (c.country) cc.appendChild(el("span", {cls: "country-pill", text: c.country})); else cc.textContent = "—"; tr.appendChild(cc); }
+    { const tt = el("td"); if (c.tag) { const ts = TAG_STYLE[c.tag] || TAG_STYLE.thoth_active; tt.appendChild(el("span", {cls: "pill", style:{background: ts.bg, color: ts.fg}, text: c.tag})); } tr.appendChild(tt); }
+    tr.appendChild(el("td", {cls: "center"}, c.is_reviewer ? [el("span", {cls: "pill badge-INFO", text: "REV"})] : [el("span", {text: "—", cls: "text-[var(--muted)] text-[10px]"})]));
+    tr.appendChild(el("td", {cls: "num font-semibold", text: c.tp_l7d ? String(c.tp_l7d) : "—"}));
+    tr.appendChild(el("td", {cls: "num text-[var(--text-2)]", text: c.avg_tp ? c.avg_tp.toFixed(1) : "—"}));
+    tr.appendChild(el("td", {cls: "num", text: `${(c.active_rate * 100).toFixed(0)}%`}));
+    { const td = el("td", {cls: "num text-[10px] font-semibold", text: c.qc_pdr != null ? `${(c.qc_pdr * 100).toFixed(0)}%` : "—"});
+      if (c.qc_pdr != null) {
+        if (c.qc_pdr >= 0.4) td.style.color = "var(--red-fg)";
+        else if (c.qc_pdr >= 0.2) td.style.color = "var(--amber-fg)";
+        else td.style.color = "var(--green-fg)";
+      }
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+}
+$$("[data-sq-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.sqSort;
+    if (SQ_SORT_KEY === k) SQ_SORT_DIR = SQ_SORT_DIR === "desc" ? "asc" : "desc";
+    else { SQ_SORT_KEY = k; SQ_SORT_DIR = "desc"; }
+    renderSquadTable();
+  });
+});
+
+// ─── Trends (NEW) ───
+function sparkline(svg, series, color) {
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  if (!series.length) return;
+  const W = 300, H = 56, pad = 4;
+  const max = Math.max(...series.map(s => s.n), 1);
+  const N = series.length;
+  const xStep = (W - pad * 2) / Math.max(N - 1, 1);
+  const points = series.map((s, i) => [pad + i * xStep, H - pad - (s.n / max) * (H - pad * 2)]);
+  // Area
+  const areaD = `M ${points[0][0]},${H - pad} L ${points.map(p => p.join(",")).join(" L ")} L ${points[N-1][0]},${H - pad} Z`;
+  const area = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  area.setAttribute("d", areaD);
+  area.setAttribute("class", "area");
+  if (color) area.setAttribute("style", `fill: ${color}33;`);
+  svg.appendChild(area);
+  // Line
+  const lineD = "M " + points.map(p => p.join(",")).join(" L ");
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  line.setAttribute("d", lineD);
+  line.setAttribute("class", "line");
+  if (color) line.setAttribute("style", `stroke: ${color};`);
+  svg.appendChild(line);
+  // Last dot
+  const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  dot.setAttribute("cx", points[N-1][0]);
+  dot.setAttribute("cy", points[N-1][1]);
+  dot.setAttribute("r", 3);
+  dot.setAttribute("class", "dot");
+  if (color) dot.setAttribute("style", `fill: ${color};`);
+  svg.appendChild(dot);
+}
+
+let TR_SORT_KEY = "day", TR_SORT_DIR = "desc";
+function renderTrends() {
+  if (!TRENDS_DATA) return;
+  const tp = TRENDS_DATA.throughput || [];
+  const ac = TRENDS_DATA.activations || [];
+  const pa = TRENDS_DATA.pauses || [];
+
+  // Top cards
+  sparkline($("#tp-spark"), tp, "#4F7CAC");
+  $("#tp-total").textContent = tp.reduce((s, x) => s + x.n, 0);
+  if (tp.length) {
+    const lastDay = tp[tp.length-1];
+    const avg = tp.reduce((s,x) => s+x.n, 0) / tp.length;
+    $("#tp-meta").textContent = `${tp.length}d · avg ${avg.toFixed(1)}/d · today ${lastDay.n}`;
+  }
+  sparkline($("#ac-spark"), ac, "#3D7A44");
+  $("#ac-total").textContent = ac.reduce((s, x) => s + x.n, 0);
+  if (ac.length) $("#ac-meta").textContent = `${ac.length} day${ac.length===1?'':'s'} with new contributors`;
+  else $("#ac-meta").textContent = "no activations in window";
+  sparkline($("#pa-spark"), pa, "#BF4B43");
+  $("#pa-total").textContent = pa.reduce((s, x) => s + x.n, 0);
+  if (pa.length) $("#pa-meta").textContent = `${pa.length} day${pa.length===1?'':'s'} with pauses`;
+  else $("#pa-meta").textContent = "no pauses in window";
+
+  // Daily breakdown table — merge by day
+  const byDay = {};
+  tp.forEach(x => { byDay[x.day] = byDay[x.day] || {day:x.day}; byDay[x.day].tp = x.n; byDay[x.day].cbs = x.n_cbs || 0; });
+  ac.forEach(x => { byDay[x.day] = byDay[x.day] || {day:x.day}; byDay[x.day].ac = x.n; });
+  pa.forEach(x => { byDay[x.day] = byDay[x.day] || {day:x.day}; byDay[x.day].pa = x.n; });
+  let rows = Object.values(byDay);
+  rows.sort((a, b) => {
+    const va = a[TR_SORT_KEY] || 0, vb = b[TR_SORT_KEY] || 0;
+    let cmp;
+    if (TR_SORT_KEY === "day") cmp = String(va).localeCompare(String(vb));
+    else cmp = (va || 0) - (vb || 0);
+    return TR_SORT_DIR === "desc" ? -cmp : cmp;
+  });
+  const tbody = $("#trend-tbody"); clearNode(tbody);
+  if (!rows.length) { tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs:{colspan: 5}, text: "No data."})])); return; }
+  for (const r of rows) {
+    const tr = el("tr");
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: r.day}));
+    tr.appendChild(el("td", {cls: "num font-semibold", text: r.tp ? String(r.tp) : "—"}));
+    tr.appendChild(el("td", {cls: "num text-[var(--text-2)]", text: r.cbs ? String(r.cbs) : "—"}));
+    tr.appendChild(el("td", {cls: "num", text: r.ac ? String(r.ac) : "—", style: r.ac ? {color: "var(--green-fg)"} : {}}));
+    tr.appendChild(el("td", {cls: "num", text: r.pa ? String(r.pa) : "—", style: r.pa ? {color: "var(--red-fg)"} : {}}));
+    tbody.appendChild(tr);
+  }
+}
+$$("[data-tr-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.trSort;
+    if (TR_SORT_KEY === k) TR_SORT_DIR = TR_SORT_DIR === "desc" ? "asc" : "desc";
+    else { TR_SORT_KEY = k; TR_SORT_DIR = (k === "day") ? "desc" : "desc"; }
+    renderTrends();
+  });
+});
+
+async function loadTrends(force) {
+  $("#trend-tbody").innerHTML = '';
+  $("#trend-tbody").appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs:{colspan: 5}, text: "Loading 30-day trends…"})]));
+  try {
+    const r = await api("/trends", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    TRENDS_DATA = d;
+    renderTrends();
+  } catch (e) {
+    $("#trend-tbody").innerHTML = '';
+    $("#trend-tbody").appendChild(el("tr", {}, [el("td", {cls: "text-center text-red-700 py-6", attrs:{colspan: 5}, text: `Error: ${e}`})]));
+  }
+}
+
+// ─── Cohort retention heatmap (Viz #1 + Growth #1) ───
+async function loadCohort(force) {
+  $("#cohort-grid").innerHTML = '';
+  $("#cohort-grid").appendChild(el("div", {cls: "skeleton h-64"}));
+  try {
+    const r = await api("/cohort", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    COHORT_DATA = d;
+    renderCohort();
+  } catch (e) {
+    $("#cohort-grid").innerHTML = `<div class="text-red-700 py-6 text-center">Error: ${e}</div>`;
+  }
+}
+$("#cohort-refresh").addEventListener("click", () => loadCohort(true));
+
+function renderCohort() {
+  if (!COHORT_DATA) return;
+  $("#cohort-asof").textContent = `as of ${COHORT_DATA.as_of}${COHORT_DATA.cached ? " · cached" : ""}`;
+  const grid = $("#cohort-grid");
+  clearNode(grid);
+
+  const cohorts = (COHORT_DATA.cohorts || []).slice(0, 12); // most recent 12 cohort weeks
+  if (!cohorts.length) {
+    grid.appendChild(el("div", {cls: "text-[var(--muted)] py-6 text-center", text: "No cohort data yet."}));
+    return;
+  }
+  // Build a {cohort_week → {offset → pct}} lookup
+  const lookup = {};
+  for (const r of COHORT_DATA.rows || []) {
+    if (!lookup[r.cohort_week]) lookup[r.cohort_week] = {};
+    lookup[r.cohort_week][r.week_offset] = r.cohort_size > 0 ? (r.active_in_week / r.cohort_size) : 0;
+  }
+  const maxOffset = 11;
+
+  // Color ramp: dusty steel-blue at 100%, light slate at 0%
+  const colorAt = (pct) => {
+    if (!pct) return "#F4F6F9";
+    const t = Math.max(0, Math.min(1, pct));
+    // interpolate from #DCE5F0 (light) to #4F7CAC (dark slate-blue)
+    const lerp = (a, b) => Math.round(a + (b - a) * t);
+    const r = lerp(0xDC, 0x4F);
+    const g = lerp(0xE5, 0x7C);
+    const b = lerp(0xF0, 0xAC);
+    return `rgb(${r},${g},${b})`;
+  };
+  const textColor = (pct) => (pct >= 0.45 ? "white" : "var(--text-2)");
+
+  const cellW = 56, cellH = 28;
+  const headerH = 24;
+  const labelW = 110;
+  const w = labelW + (maxOffset + 1) * cellW + 20;
+  const h = headerH + cohorts.length * cellH + 20;
+
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.setAttribute("style", `width: ${w}px; max-width: 100%; height: ${h}px;`);
+
+  // Column headers
+  for (let c = 0; c <= maxOffset; c++) {
+    const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    t.setAttribute("x", labelW + c * cellW + cellW / 2);
+    t.setAttribute("y", headerH - 6);
+    t.setAttribute("text-anchor", "middle");
+    t.setAttribute("font-size", "10");
+    t.setAttribute("fill", "var(--muted)");
+    t.textContent = c === 0 ? "W0" : `+${c}w`;
+    svg.appendChild(t);
+  }
+
+  // Rows
+  cohorts.forEach((cohort, ridx) => {
+    const y = headerH + ridx * cellH;
+    // Row label
+    const lbl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    lbl.setAttribute("x", labelW - 8);
+    lbl.setAttribute("y", y + cellH / 2 + 4);
+    lbl.setAttribute("text-anchor", "end");
+    lbl.setAttribute("font-size", "11");
+    lbl.setAttribute("fill", "var(--text-2)");
+    lbl.textContent = `${cohort.week} · ${cohort.size}`;
+    svg.appendChild(lbl);
+
+    for (let c = 0; c <= maxOffset; c++) {
+      const pct = (lookup[cohort.week] || {})[c];
+      const x = labelW + c * cellW;
+      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("x", x + 1);
+      rect.setAttribute("y", y + 1);
+      rect.setAttribute("width", cellW - 2);
+      rect.setAttribute("height", cellH - 2);
+      rect.setAttribute("rx", 3);
+      rect.setAttribute("fill", pct == null ? "transparent" : colorAt(pct));
+      rect.setAttribute("stroke", "rgba(226,232,240,0.7)");
+      rect.setAttribute("stroke-width", "1");
+      svg.appendChild(rect);
+
+      if (pct != null && pct >= 0.06) {
+        const lab = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        lab.setAttribute("x", x + cellW / 2);
+        lab.setAttribute("y", y + cellH / 2 + 4);
+        lab.setAttribute("text-anchor", "middle");
+        lab.setAttribute("font-size", "10");
+        lab.setAttribute("font-weight", "600");
+        lab.setAttribute("fill", textColor(pct));
+        lab.textContent = `${Math.round(pct * 100)}%`;
+        svg.appendChild(lab);
+      }
+    }
+  });
+
+  grid.appendChild(svg);
+  // Caption
+  grid.appendChild(el("div", {cls: "text-[10px] text-[var(--muted)] mt-3", text: `Cohorts ranked newest → oldest. Each row = "CBs whose first Thoth attempt was in that ISO week". Cell = % of cohort with ≥1 attempt in week+N. Cohort-size shown next to label.`}));
+}
+
+// ─── Quality × Volume scatter (Viz #3) ───
+function renderSSOTScatter() {
+  if (!SSOT_DATA) return;
+  const svg = $("#ssot-scatter");
+  // Clear
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+  const ns = "http://www.w3.org/2000/svg";
+  const w = 720, h = 420;
+  const pad = { l: 50, r: 16, t: 16, b: 36 };
+
+  const cbs = (SSOT_DATA.contributors || []).filter(c => (c.tp_l7d || 0) > 0 || (c.qc_n || 0) > 0);
+  if (!cbs.length) {
+    const t = document.createElementNS(ns, "text");
+    t.setAttribute("x", w/2); t.setAttribute("y", h/2);
+    t.setAttribute("text-anchor", "middle");
+    t.setAttribute("fill", "var(--muted)");
+    t.textContent = "No CB data with throughput or QC samples";
+    svg.appendChild(t);
+    return;
+  }
+  // X = log(tp_l7d+1) ; Y = qc_pdr (0..1, top = 1)
+  const xMax = Math.max(...cbs.map(c => c.tp_l7d || 0), 5);
+  const xLog = (v) => Math.log10((v || 0) + 1);
+  const xScale = (v) => pad.l + (xLog(v) / xLog(xMax)) * (w - pad.l - pad.r);
+  const yScale = (v) => pad.t + (1 - (v || 0)) * (h - pad.t - pad.b);
+
+  // Axes
+  const axis = (x1, y1, x2, y2) => {
+    const ln = document.createElementNS(ns, "line");
+    ln.setAttribute("x1", x1); ln.setAttribute("y1", y1);
+    ln.setAttribute("x2", x2); ln.setAttribute("y2", y2);
+    ln.setAttribute("stroke", "rgba(226,232,240,0.9)"); ln.setAttribute("stroke-width", "1");
+    return ln;
+  };
+  svg.appendChild(axis(pad.l, pad.t, pad.l, h - pad.b));
+  svg.appendChild(axis(pad.l, h - pad.b, w - pad.r, h - pad.b));
+
+  // Quadrant lines
+  const xMid = xScale(Math.max(5, xMax / 5));
+  const yMid = yScale(0.85);
+  const dash = (x1,y1,x2,y2) => {
+    const ln = axis(x1,y1,x2,y2);
+    ln.setAttribute("stroke-dasharray", "4 4");
+    ln.setAttribute("stroke", "rgba(148,163,184,0.7)");
+    return ln;
+  };
+  svg.appendChild(dash(xMid, pad.t, xMid, h - pad.b));
+  svg.appendChild(dash(pad.l, yMid, w - pad.r, yMid));
+
+  // Quadrant labels
+  const qlabels = [
+    { x: w - pad.r - 8,    y: pad.t + 14,           text: "PROMOTE",  fill: "var(--green-fg)" },
+    { x: w - pad.r - 8,    y: h - pad.b - 8,        text: "THROTTLE", fill: "var(--red-fg)" },
+    { x: pad.l + 8,        y: pad.t + 14,           text: "UNBLOCK",  fill: "var(--info-fg)" },
+    { x: pad.l + 8,        y: h - pad.b - 8,        text: "REVIEW",   fill: "var(--amber-fg)" },
+  ];
+  for (const q of qlabels) {
+    const t = document.createElementNS(ns, "text");
+    t.setAttribute("x", q.x); t.setAttribute("y", q.y);
+    t.setAttribute("text-anchor", q.x < w/2 ? "start" : "end");
+    t.setAttribute("font-size", "10"); t.setAttribute("font-weight", "700");
+    t.setAttribute("fill", q.fill); t.setAttribute("opacity", "0.55");
+    t.textContent = q.text;
+    svg.appendChild(t);
+  }
+
+  // X tick labels (log scale: 0, 5, 20, 50, 100+)
+  for (const v of [0, 5, 20, 50, 100]) {
+    if (v > xMax * 1.1) continue;
+    const x = xScale(v);
+    const t = document.createElementNS(ns, "text");
+    t.setAttribute("x", x); t.setAttribute("y", h - pad.b + 14);
+    t.setAttribute("text-anchor", "middle"); t.setAttribute("font-size", "9");
+    t.setAttribute("fill", "var(--muted)");
+    t.textContent = String(v);
+    svg.appendChild(t);
+  }
+  // Y tick labels
+  for (const v of [0, 0.5, 0.85, 1]) {
+    const y = yScale(v);
+    const t = document.createElementNS(ns, "text");
+    t.setAttribute("x", pad.l - 6); t.setAttribute("y", y + 3);
+    t.setAttribute("text-anchor", "end"); t.setAttribute("font-size", "9");
+    t.setAttribute("fill", "var(--muted)");
+    t.textContent = `${Math.round(v * 100)}%`;
+    svg.appendChild(t);
+  }
+
+  // Axis titles
+  const title = (x, y, text, anchor) => {
+    const t = document.createElementNS(ns, "text");
+    t.setAttribute("x", x); t.setAttribute("y", y); t.setAttribute("text-anchor", anchor);
+    t.setAttribute("font-size", "10"); t.setAttribute("fill", "var(--text-2)");
+    t.textContent = text;
+    return t;
+  };
+  svg.appendChild(title(w/2, h - 6, "Throughput last 7d (log)", "middle"));
+  const yt = title(0, 0, "QC PDR", "middle");
+  yt.setAttribute("transform", `translate(14, ${h/2}) rotate(-90)`);
+  svg.appendChild(yt);
+
+  // Color by tag
+  const tagColor = (tag) => {
+    const t = String(tag || "").toLowerCase();
+    if (t.includes("super")) return "#3D7A44";
+    if (t.includes("trusted")) return "#1F5D38";
+    if (t.includes("good")) return "#4F7CAC";
+    if (t.includes("regular")) return "#7BA098";
+    if (t.includes("bad") || t.includes("failed")) return "#BF4B43";
+    if (t.includes("new")) return "#C67A1A";
+    return "#94A3B8";
+  };
+
+  // Dots
+  for (const c of cbs) {
+    const tp = c.tp_l7d || 0;
+    const pdr = c.qc_pdr;
+    if (pdr == null) continue;
+    const cx = xScale(tp), cy = yScale(pdr);
+    const sz = Math.min(14, Math.max(3, Math.sqrt((c.qc_n || 1)) * 1.5));
+    const dot = document.createElementNS(ns, "circle");
+    dot.setAttribute("cx", cx); dot.setAttribute("cy", cy);
+    dot.setAttribute("r", sz);
+    dot.setAttribute("fill", tagColor(c.tag));
+    dot.setAttribute("fill-opacity", "0.65");
+    dot.setAttribute("stroke", tagColor(c.tag));
+    dot.setAttribute("stroke-width", "1");
+    dot.style.cursor = "pointer";
+    const titleEl = document.createElementNS(ns, "title");
+    const shortEmail = (c.email || "").split("@")[0].split("+")[0];
+    titleEl.textContent = `${shortEmail} · ${c.tag || "—"} · ${tp} tasks 7d · PDR ${(pdr*100).toFixed(0)}% · n=${c.qc_n || 0}`;
+    dot.appendChild(titleEl);
+    if (c.contributor_id) {
+      dot.addEventListener("click", () => openDrawer(c.contributor_id, { ...c, user_id: c.contributor_id, cb_tag: c.tag }));
+    }
+    svg.appendChild(dot);
+  }
+}
+
+// SSOT view toggle (Table | Scatter)
+function setSSOTView(view) {
+  SSOT_VIEW = view;
+  const tableBtn = $("#ssot-view-table"), scatterBtn = $("#ssot-view-scatter");
+  if (view === "scatter") {
+    $("#ssot-table-wrap").classList.add("hidden");
+    $("#ssot-scatter-wrap").classList.remove("hidden");
+    tableBtn.style.background = "white"; tableBtn.style.color = "var(--text-2)";
+    scatterBtn.style.background = "var(--text)"; scatterBtn.style.color = "white";
+    if (SSOT_DATA) renderSSOTScatter();
+  } else {
+    $("#ssot-table-wrap").classList.remove("hidden");
+    $("#ssot-scatter-wrap").classList.add("hidden");
+    scatterBtn.style.background = "white"; scatterBtn.style.color = "var(--text-2)";
+    tableBtn.style.background = "var(--text)"; tableBtn.style.color = "white";
+  }
+}
+$("#ssot-view-table").addEventListener("click", () => setSSOTView("table"));
+$("#ssot-view-scatter").addEventListener("click", () => setSSOTView("scatter"));
+
+// ─── Standup brief modal (Ops PM #1) ───
+let BRIEF_DATA = null, BRIEF_FMT = "markdown";
+function openBriefModal() {
+  $("#brief-modal").classList.remove("hidden");
+  $("#brief-content").textContent = "Loading…";
+  $("#brief-status").textContent = "";
+  api("/digest/brief")
+    .then(r => r.json())
+    .then(d => {
+      if (d.error) throw new Error(d.error);
+      BRIEF_DATA = d;
+      $("#brief-content").textContent = d[BRIEF_FMT] || "";
+    })
+    .catch(e => { $("#brief-content").textContent = `Error: ${e}`; });
+}
+function closeBriefModal() { $("#brief-modal").classList.add("hidden"); }
+$("#brief-btn").addEventListener("click", openBriefModal);
+$("#brief-close").addEventListener("click", closeBriefModal);
+$("#brief-modal").addEventListener("click", (e) => { if (e.target === $("#brief-modal")) closeBriefModal(); });
+function setBriefFmt(fmt) {
+  BRIEF_FMT = fmt;
+  const md = $("#brief-fmt-md"), sl = $("#brief-fmt-slack");
+  if (fmt === "markdown") {
+    md.style.background = "var(--text)"; md.style.color = "white";
+    sl.style.background = "white"; sl.style.color = "var(--text-2)";
+  } else {
+    sl.style.background = "var(--text)"; sl.style.color = "white";
+    md.style.background = "white"; md.style.color = "var(--text-2)";
+  }
+  if (BRIEF_DATA) $("#brief-content").textContent = BRIEF_DATA[fmt] || "";
+}
+$("#brief-fmt-md").addEventListener("click", () => setBriefFmt("markdown"));
+$("#brief-fmt-slack").addEventListener("click", () => setBriefFmt("slack"));
+$("#brief-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("#brief-content").textContent);
+    $("#brief-status").textContent = "Copied ✓";
+    setTimeout(() => { $("#brief-status").textContent = ""; }, 1500);
+  } catch (e) {
+    $("#brief-status").textContent = "Copy failed";
+  }
+});
+
+// ─── Stuck humannode queue (Ops PM #2) ───
+let STUCK_SORT_KEY = "age_hours", STUCK_SORT_DIR = "desc";
+async function loadStuck(force) {
+  const tbody = $("#stuck-tbody");
+  clearNode(tbody); tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs: {colspan: 8}, text: "Loading stuck humannodes…"})]));
+  try {
+    const r = await api("/stuck", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    STUCK_DATA = d;
+    renderStuck();
+  } catch (e) {
+    clearNode(tbody);
+    tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-red-700 py-6", attrs: {colspan: 8}, text: `Error: ${e}`})]));
+  }
+}
+$("#stuck-refresh").addEventListener("click", () => loadStuck(true));
+$("#stuck-filter").addEventListener("input", renderStuck);
+$("#stuck-min-age").addEventListener("change", renderStuck);
+
+function renderStuck() {
+  if (!STUCK_DATA) return;
+  const tbody = $("#stuck-tbody"); clearNode(tbody);
+  const minAge = parseInt($("#stuck-min-age").value || "48", 10);
+  const q = ($("#stuck-filter").value || "").trim().toLowerCase();
+  const rows = (STUCK_DATA.rows || []).filter(r => {
+    if ((r.age_hours || 0) < minAge) return false;
+    if (q) {
+      const blob = `${r.task_id} L${r.layer} ${r.attempter_cb_tag} ${r.attempter_country} ${r.last_review_status}`.toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  });
+  rows.sort((a, b) => {
+    const av = a[STUCK_SORT_KEY], bv = b[STUCK_SORT_KEY];
+    if (av == null) return 1; if (bv == null) return -1;
+    if (typeof av === "number") return STUCK_SORT_DIR === "desc" ? bv - av : av - bv;
+    return STUCK_SORT_DIR === "desc" ? String(bv).localeCompare(String(av)) : String(av).localeCompare(String(bv));
+  });
+  $("#stuck-count").textContent = `${rows.length} of ${STUCK_DATA.rows.length} rows`;
+  $("#tab-stuck-count").textContent = String(STUCK_DATA.count || rows.length);
+  if (!rows.length) {
+    tbody.appendChild(el("tr", {}, [el("td", {cls: "text-center text-[var(--muted)] py-6", attrs: {colspan: 8}, text: "No stuck humannodes match filter — clean."})]));
+    return;
+  }
+  for (const r of rows) {
+    const tr = el("tr");
+    const ageCls = r.age_hours > 72 ? "badge-FAIL" : (r.age_hours > 48 ? "badge-MINOR" : "badge-INFO");
+    tr.appendChild(el("td", {cls: "num"}, [el("span", {cls: `pill ${ageCls}`, text: fmtHours(r.age_hours)})]));
+    tr.appendChild(el("td", {cls: "center"}, [el("span", {cls: "pill badge-INFO", text: `L${r.layer}`})]));
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: r.task_id || ""}));
+    tr.appendChild(el("td", {cls: "mono text-[10px]", text: r.attempter_cb_tag || "—"}));
+    tr.appendChild(el("td", {cls: "center"}, [el("span", {cls: "country-pill", text: r.attempter_country || "—"})]));
+    tr.appendChild(el("td", {cls: "text-[11px]", text: r.last_review_status || "—"}));
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: (r.last_attempted_at || "").slice(0, 16)}));
+    const escBtn = el("button", {cls: "btn-ghost text-[10px]", text: "Escalate"});
+    escBtn.addEventListener("click", async () => {
+      const blob = `:warning: Stuck task — task_id=${r.task_id} L${r.layer} age=${fmtHours(r.age_hours)} cb=${r.attempter_cb_tag} country=${r.attempter_country || "?"} last_review=${r.last_review_status || "?"}`;
+      try {
+        await navigator.clipboard.writeText(blob);
+        escBtn.textContent = "Copied ✓";
+        setTimeout(() => { escBtn.textContent = "Escalate"; }, 1500);
+      } catch (e) {
+        escBtn.textContent = "Copy failed";
+      }
+    });
+    tr.appendChild(el("td", {}, [escBtn]));
+    tbody.appendChild(tr);
+  }
+}
+// Stuck sort
+document.querySelectorAll("[data-stuck-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.stuckSort;
+    if (STUCK_SORT_KEY === k) STUCK_SORT_DIR = STUCK_SORT_DIR === "desc" ? "asc" : "desc";
+    else { STUCK_SORT_KEY = k; STUCK_SORT_DIR = "desc"; }
+    renderStuck();
+  });
+});
+
+// ─── Layer flow chart (Viz #2 v1, in Pipeline tab) ───
+async function loadLayerFlow(force) {
+  try {
+    const r = await api("/layer-flow", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    LAYERFLOW_DATA = d;
+    renderLayerFlow();
+  } catch (e) {
+    $("#layerflow-grid").innerHTML = `<div class="text-red-700 py-6 text-center col-span-full">Error: ${e}</div>`;
+  }
+}
+$("#layerflow-refresh").addEventListener("click", () => loadLayerFlow(true));
+
+function renderLayerFlow() {
+  if (!LAYERFLOW_DATA) return;
+  $("#layerflow-asof").textContent = `as of ${LAYERFLOW_DATA.as_of}${LAYERFLOW_DATA.cached ? " · cached" : ""}`;
+  const grid = $("#layerflow-grid"); clearNode(grid);
+  // Group rows by layer → day → status
+  const byLayer = {};
+  const allDays = new Set();
+  for (const r of LAYERFLOW_DATA.rows || []) {
+    const L = r.layer;
+    if (!byLayer[L]) byLayer[L] = {};
+    if (!byLayer[L][r.day]) byLayer[L][r.day] = {};
+    byLayer[L][r.day][r.status] = (byLayer[L][r.day][r.status] || 0) + r.n;
+    allDays.add(r.day);
+  }
+  const days = Array.from(allDays).sort(); // oldest → newest
+  const statusColor = {
+    completed: "#3D7A44",
+    pending:   "#4F7CAC",
+    canceled:  "#BF4B43",
+    paused:    "#C67A1A",
+  };
+  const layers = ["-1", "0", "1", "10", "11", "12"];
+  for (const L of layers) {
+    const card = el("div", {cls: "glass p-3"});
+    card.appendChild(el("div", {cls: "flex items-baseline justify-between mb-2"}, [
+      el("span", {cls: "mono text-[14px] font-bold", text: `L${L}`}),
+      el("span", {cls: "text-[10px] text-[var(--muted)]"}, [
+        el("span", {text: `${days.length}d`}),
+      ]),
+    ]));
+    if (!byLayer[L] || !days.length) {
+      card.appendChild(el("div", {cls: "text-[var(--muted)] text-[11px] py-3 text-center", text: "no entries"}));
+      grid.appendChild(card);
+      continue;
+    }
+    // Stacked bars: x=day, y=count, segments by status
+    const w = 260, h = 90, pad = { l: 4, r: 4, t: 4, b: 14 };
+    const barW = (w - pad.l - pad.r) / days.length;
+    let yMax = 0;
+    for (const d of days) {
+      const dayData = byLayer[L][d] || {};
+      yMax = Math.max(yMax, Object.values(dayData).reduce((s, v) => s + v, 0));
+    }
+    yMax = Math.max(yMax, 1);
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    svg.setAttribute("style", `width: 100%; height: ${h}px;`);
+    days.forEach((d, i) => {
+      const dayData = byLayer[L][d] || {};
+      let yCursor = h - pad.b;
+      const totalH = (Object.values(dayData).reduce((s, v) => s + v, 0) / yMax) * (h - pad.t - pad.b);
+      const order = ["completed", "pending", "paused", "canceled"];
+      for (const status of order) {
+        const v = dayData[status] || 0;
+        if (!v) continue;
+        const segH = (v / yMax) * (h - pad.t - pad.b);
+        const x = pad.l + i * barW + 1;
+        const y = yCursor - segH;
+        const rect = document.createElementNS(ns, "rect");
+        rect.setAttribute("x", x); rect.setAttribute("y", y);
+        rect.setAttribute("width", Math.max(1, barW - 2));
+        rect.setAttribute("height", segH);
+        rect.setAttribute("fill", statusColor[status] || "#94A3B8");
+        rect.setAttribute("opacity", "0.85");
+        const tt = document.createElementNS(ns, "title");
+        tt.textContent = `${d} · ${status}: ${v}`;
+        rect.appendChild(tt);
+        svg.appendChild(rect);
+        yCursor -= segH;
+      }
+    });
+    card.appendChild(svg);
+    // Mini legend
+    card.appendChild(el("div", {cls: "flex items-center gap-2 text-[9px] text-[var(--muted)] mt-1 flex-wrap"},
+      Object.entries(statusColor).map(([s, c]) => el("span", {cls: "flex items-center gap-1"}, [
+        el("span", {style: {width: "8px", height: "8px", borderRadius: "2px", display: "inline-block", background: c}}),
+        el("span", {text: s}),
+      ])),
+    ));
+    grid.appendChild(card);
+  }
+}
+
+// ─── AHT per review layer (Pipeline tab) ───
+async function loadLayerAHT(force) {
+  try {
+    const r = await api("/layer-aht", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    LAYER_AHT_DATA = d;
+    renderLayerAHT();
+  } catch (e) {
+    const grid = $("#layer-aht-grid"); clearNode(grid);
+    grid.appendChild(el("div", {cls: "text-red-700 py-6 text-center col-span-full",
+      text: `Error: ${String(e)}`}));
+  }
+}
+$("#layer-aht-refresh").addEventListener("click", () => loadLayerAHT(true));
+
+function fmtHours(h) {
+  if (h == null || isNaN(h)) return "—";
+  if (h < 1) return `${Math.round(h * 60)}m`;
+  if (h < 48) return `${h.toFixed(1)}h`;
+  return `${(h / 24).toFixed(1)}d`;
+}
+
+function renderLayerAHT() {
+  if (!LAYER_AHT_DATA) return;
+  $("#layer-aht-asof").textContent =
+    `as of ${LAYER_AHT_DATA.as_of}${LAYER_AHT_DATA.cached ? " · cached" : ""}`;
+  const grid = $("#layer-aht-grid"); clearNode(grid);
+  const byLayer = {};
+  for (const r of LAYER_AHT_DATA.rows || []) byLayer[r.layer] = r;
+  for (const L of LAYER_ORDER) {
+    const r = byLayer[L];
+    const card = el("div", {cls: "glass p-3"});
+    card.appendChild(el("div", {cls: "flex items-baseline justify-between mb-2"}, [
+      el("span", {cls: "mono text-[14px] font-bold", text: `L${L}`}),
+      el("span", {cls: "text-[10px] text-[var(--muted)]",
+        text: r ? `n=${r.n_14d || 0} / ${r.n_30d || 0}` : "no data"}),
+    ]));
+    if (!r || !(r.n_30d || 0)) {
+      card.appendChild(el("div", {cls: "text-[var(--muted)] text-[11px] py-3 text-center", text: "no completions"}));
+      grid.appendChild(card);
+      continue;
+    }
+    const p50 = (r.n_14d ? r.p50_h_14d : r.p50_h_30d);
+    const p90 = (r.n_14d ? r.p90_h_14d : r.p90_h_30d);
+    const mean = (r.n_14d ? r.mean_h_14d : r.mean_h_30d);
+    const window = r.n_14d ? "14d" : "30d";
+    card.appendChild(el("div", {cls: "flex items-baseline gap-1.5"}, [
+      el("span", {cls: "text-[20px] font-semibold tabular-nums", text: fmtHours(p50)}),
+      el("span", {cls: "text-[10px] text-[var(--muted)]", text: `P50 · ${window}`}),
+    ]));
+    card.appendChild(el("div", {cls: "mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-[var(--text-2)]"}, [
+      el("span", {text: "P90"}),
+      el("span", {cls: "tabular-nums text-right", text: fmtHours(p90)}),
+      el("span", {text: "mean"}),
+      el("span", {cls: "tabular-nums text-right", text: fmtHours(mean)}),
+      el("span", {text: "P50 · 30d"}),
+      el("span", {cls: "tabular-nums text-right", text: fmtHours(r.p50_h_30d)}),
+    ]));
+    if (r.n_14d && r.p50_h_14d != null && r.p50_h_30d) {
+      const delta = (r.p50_h_14d - r.p50_h_30d) / r.p50_h_30d;
+      const arrow = delta > 0.05 ? "▲" : (delta < -0.05 ? "▼" : "·");
+      const color = delta > 0.05 ? "var(--err)" : (delta < -0.05 ? "var(--ok)" : "var(--muted)");
+      card.appendChild(el("div", {cls: "mt-1 text-[10px]", style: {color}}, [
+        el("span", {text: `${arrow} ${(delta * 100).toFixed(0)}% vs 30d`}),
+      ]));
+    }
+    grid.appendChild(card);
+  }
+}
+
+// ─── Tier composition (Growth #3 v1, in Pipeline tab) ───
+function renderTierComposition() {
+  if (!SNAPSHOT) return;
+  $("#tier-comp-asof").textContent = `as of ${SNAPSHOT.as_of}${SNAPSHOT.cached ? " · cached" : ""}`;
+  const grid = $("#tier-comp-grid"); clearNode(grid);
+  const cbs = SNAPSHOT.cbs || [];
+  // Bucket by tier
+  const counts = {};
+  for (const c of cbs) {
+    const t = String(c.tier || "tier-other").toLowerCase();
+    let bucket = "tier-other";
+    if (t.includes("tier_1") || t.includes("tier1")) bucket = "tier-1";
+    else if (t.includes("tier_2") || t.includes("tier2")) bucket = "tier-2";
+    else if (t.includes("tier_3") || t.includes("tier3")) bucket = "tier-3";
+    else if (t.includes("lang")) bucket = "tier-lang";
+    counts[bucket] = (counts[bucket] || 0) + 1;
+  }
+  const order = ["tier-1", "tier-2", "tier-3", "tier-lang", "tier-other"];
+  const colors = { "tier-1": "#1F5D38", "tier-2": "#1A4D80", "tier-3": "#7A4B0F", "tier-lang": "#475569", "tier-other": "#94A3B8" };
+  const total = cbs.length || 1;
+
+  // Donut chart
+  const ns = "http://www.w3.org/2000/svg";
+  const size = 220;
+  const cx = size/2, cy = size/2;
+  const R = 90, rInner = 56;
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  svg.setAttribute("style", `width: ${size}px; height: ${size}px;`);
+  let acc = 0;
+  for (const k of order) {
+    const v = counts[k] || 0;
+    if (!v) continue;
+    const a0 = (acc / total) * Math.PI * 2 - Math.PI/2;
+    acc += v;
+    const a1 = (acc / total) * Math.PI * 2 - Math.PI/2;
+    const x0 = cx + Math.cos(a0) * R, y0 = cy + Math.sin(a0) * R;
+    const x1 = cx + Math.cos(a1) * R, y1 = cy + Math.sin(a1) * R;
+    const xi0 = cx + Math.cos(a0) * rInner, yi0 = cy + Math.sin(a0) * rInner;
+    const xi1 = cx + Math.cos(a1) * rInner, yi1 = cy + Math.sin(a1) * rInner;
+    const large = (a1 - a0) > Math.PI ? 1 : 0;
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", `M ${x0} ${y0} A ${R} ${R} 0 ${large} 1 ${x1} ${y1} L ${xi1} ${yi1} A ${rInner} ${rInner} 0 ${large} 0 ${xi0} ${yi0} Z`);
+    path.setAttribute("fill", colors[k] || "#94A3B8");
+    path.setAttribute("opacity", "0.85");
+    const tt = document.createElementNS(ns, "title");
+    tt.textContent = `${k}: ${v} (${((v/total)*100).toFixed(0)}%)`;
+    path.appendChild(tt);
+    svg.appendChild(path);
+  }
+  // Center label
+  const lblTop = document.createElementNS(ns, "text");
+  lblTop.setAttribute("x", cx); lblTop.setAttribute("y", cy - 4);
+  lblTop.setAttribute("text-anchor", "middle"); lblTop.setAttribute("font-size", "22"); lblTop.setAttribute("font-weight", "700");
+  lblTop.setAttribute("fill", "var(--text)"); lblTop.textContent = String(total);
+  svg.appendChild(lblTop);
+  const lblBot = document.createElementNS(ns, "text");
+  lblBot.setAttribute("x", cx); lblBot.setAttribute("y", cy + 14);
+  lblBot.setAttribute("text-anchor", "middle"); lblBot.setAttribute("font-size", "10"); lblBot.setAttribute("fill", "var(--muted)");
+  lblBot.textContent = "active CBs";
+  svg.appendChild(lblBot);
+
+  const left = el("div", {cls: "flex items-center justify-center"}, [svg]);
+  grid.appendChild(left);
+
+  // Legend / breakdown
+  const legend = el("div", {cls: "lg:col-span-2 space-y-1.5"});
+  for (const k of order) {
+    const v = counts[k] || 0;
+    if (!v) continue;
+    const pct = (v / total) * 100;
+    legend.appendChild(el("div", {cls: "flex items-center gap-3 text-[12px]"}, [
+      el("span", {style: {width: "10px", height: "10px", borderRadius: "3px", display: "inline-block", background: colors[k]}}),
+      el("span", {cls: "font-semibold w-20", text: k}),
+      el("div", {cls: "flex-1 h-2 rounded-full bg-[var(--accent-bg)] relative overflow-hidden"}, [
+        el("div", {style: {height: "100%", width: `${pct}%`, background: colors[k], opacity: "0.8"}}),
+      ]),
+      el("span", {cls: "mono text-[11px] w-16 text-right", text: `${v} · ${pct.toFixed(0)}%`}),
+    ]));
+  }
+  grid.appendChild(legend);
+}
+
+// ─── Reporting tab ───
+let REPORTING_DATA = null;
+async function loadReporting(force) {
+  try {
+    const r = await api("/reporting", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    REPORTING_DATA = d;
+    renderReporting();
+  } catch (e) {
+    $("#rep-reviewers-tbody").innerHTML = `<tr><td colspan="7" class="text-red-700 py-6 text-center">Error: ${e}</td></tr>`;
+    $("#rep-queue-tbody").innerHTML     = `<tr><td colspan="4" class="text-red-700 py-6 text-center">Error: ${e}</td></tr>`;
+  }
+}
+
+function renderReporting() {
+  const d = REPORTING_DATA; if (!d) return;
+  $("#rep-as-of").textContent = `as of ${d.as_of}${d.cached ? " · cached" : ""}`;
+
+  // Hero: at-risk L0 reviewers
+  const atRisk = d.at_risk_l0 || [];
+  const th = d.thresholds || {};
+  $("#rep-atrisk-count").textContent = atRisk.length;
+  $("#rep-atrisk-thresh").textContent = `pass rate < ${th.pass_floor_pct ?? 60}% · ≥${th.min_volume ?? 5} resolved tasks (last 7 days)`;
+  $("#rep-atrisk-chips").innerHTML = atRisk.length
+    ? atRisk.map(r => {
+        const label = r.email || (r.id ? `…${r.id.slice(-6)}` : "?");
+        return `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[11px]" title="${r.id || ''}">${label}</span>`;
+      }).join("")
+    : `<span class="text-[11px] text-[var(--muted)]">No L0 reviewers crossing the at-risk threshold.</span>`;
+
+  // KPI tiles
+  const y = d.yield || {};
+  const perfRate = y.perfect_pass_rate;
+  const perfEl = $("#rep-perfect-pass");
+  perfEl.textContent = (perfRate == null) ? "—" : `${perfRate}%`;
+  perfEl.className = "text-3xl font-bold mt-1 " + (perfRate == null ? "" : perfRate < 50 ? "text-red-600" : perfRate < 75 ? "text-amber-600" : "text-emerald-600");
+  $("#rep-l0-pass").textContent     = (y.l0_pass_rate      == null ? "—" : `${y.l0_pass_rate}%`);
+  $("#rep-l10-pass").textContent    = (y.l10_pass_rate     == null ? "—" : `${y.l10_pass_rate}%`);
+  $("#rep-l12-pending").textContent = (y.l12_pending_total ?? "—");
+
+  // Forward-moves strip — passed / kicked / pending per layer
+  $("#rep-y-l0p").textContent  = y.l0_passed   ?? "—";
+  $("#rep-y-l0k").textContent  = y.l0_kicked   ?? "—";
+  $("#rep-y-l0pn").textContent = y.l0_pending  ?? "—";
+  $("#rep-y-l10p").textContent  = y.l10_passed  ?? "—";
+  $("#rep-y-l10k").textContent  = y.l10_kicked  ?? "—";
+  $("#rep-y-l10pn").textContent = y.l10_pending ?? "—";
+  $("#rep-y-l1p").textContent = y.l1_promoted  ?? "—";
+  $("#rep-y-l1k").textContent = y.l1_kicked    ?? "—";
+
+  // Per-layer reviewer tables
+  const reviewers = d.reviewers || [];
+  const byLayer = { "0": [], "10": [], "1": [] };
+  reviewers.forEach(r => { if (byLayer[r.layer]) byLayer[r.layer].push(r); });
+
+  $("#rep-l0-count").textContent  = `${byLayer["0"].length} reviewers`;
+  $("#rep-l10-count").textContent = `${byLayer["10"].length} reviewers ▸`;
+  $("#rep-l1-count").textContent  = `${byLayer["1"].length} reviewers ▸`;
+
+  const renderRow = (r, withRisk) => {
+    const pr = r.pass_rate;
+    const prClass = pr == null ? "" : pr >= 75 ? "text-emerald-600 font-semibold" : pr >= 50 ? "text-amber-600" : "text-red-600";
+    const wPct = Math.min(100, Math.round(20 + 40 * Math.log10(Math.max(1, r.resolved))));
+    const hue = pr == null ? 220 : pr >= 75 ? 145 : pr >= 50 ? 30 : 0;
+    const lit = pr == null ? 80 : pr >= 75 ? 70 : pr >= 50 ? 60 : 50;
+    const label = r.reviewer_email || (r.reviewer_id ? `…${r.reviewer_id.slice(-6)}` : "—");
+    return `<tr class="border-t border-[var(--border)]">
+      <td class="px-2 py-1.5 text-[11px]" title="${r.reviewer_id || ''}">${label}</td>
+      <td class="px-2 py-1.5 num">${r.resolved}</td>
+      <td class="px-2 py-1.5 num">${r.passed}</td>
+      <td class="px-2 py-1.5 num">${r.kicked}</td>
+      <td class="px-2 py-1.5 num">${r.pending}</td>
+      <td class="px-2 py-1.5 num ${prClass}">${pr == null ? "—" : pr + "%"}</td>
+      ${withRisk ? `<td class="px-2 py-1.5"><div style="width:${wPct}%;height:8px;background:hsl(${hue},65%,${lit}%);border-radius:2px"></div></td>` : ""}
+    </tr>`;
+  };
+
+  // L0 — sort by pass-rate ascending (worst first)
+  byLayer["0"].sort((a,b) => (a.pass_rate ?? 101) - (b.pass_rate ?? 101));
+  $("#rep-l0-tbody").innerHTML = byLayer["0"].map(r => renderRow(r, true)).join("")
+    || `<tr><td colspan="7" class="text-center text-[var(--muted)] py-6">No L0 reviewer data this week.</td></tr>`;
+
+  // L10 — sort by pass-rate desc (best first)
+  byLayer["10"].sort((a,b) => (b.pass_rate ?? -1) - (a.pass_rate ?? -1));
+  $("#rep-l10-tbody").innerHTML = byLayer["10"].map(r => renderRow(r, false)).join("")
+    || `<tr><td colspan="6" class="text-center text-[var(--muted)] py-4 text-[11px]">No L10 reviewer data this week.</td></tr>`;
+
+  // L1 — sort by pass-rate desc
+  byLayer["1"].sort((a,b) => (b.pass_rate ?? -1) - (a.pass_rate ?? -1));
+  $("#rep-l1-tbody").innerHTML = byLayer["1"].map(r => renderRow(r, false)).join("")
+    || `<tr><td colspan="6" class="text-center text-[var(--muted)] py-4 text-[11px]">No L1 reviewer data this week.</td></tr>`;
+
+  // Queue (pending only)
+  const pending = (d.queue || []).find(q => q.status === "pending");
+  $("#rep-queue-tbody").innerHTML = pending
+    ? `<tr class="border-t border-[var(--border)]">
+        <td class="px-2 py-1.5 num font-semibold">${pending.n}</td>
+        <td class="px-2 py-1.5 text-[11px]">${(pending.oldest || "").slice(0,16) || "—"}</td>
+        <td class="px-2 py-1.5 text-[11px]">${(pending.newest || "").slice(0,16) || "—"}</td>
+      </tr>`
+    : `<tr><td colspan="3" class="text-center text-[var(--muted)] py-6">No pending L12 tasks.</td></tr>`;
+}
+
+// Collapsible cards
+$$('[data-rep-toggle]').forEach(h => h.addEventListener("click", () => {
+  const k = h.dataset.repToggle;
+  const body = document.querySelector(`[data-rep-body="${k}"]`);
+  if (body) body.classList.toggle("hidden");
+  const c = document.querySelector(`#rep-${k}-count`);
+  if (c && k !== "l0") c.textContent = c.textContent.includes("▸") ? c.textContent.replace("▸","▾") : c.textContent.replace("▾","▸");
+}));
+
+// ─── Funnel (Growth #2) ───
+async function loadFunnel(force) {
+  try {
+    const r = await api("/funnel", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    FUNNEL_DATA = d;
+    renderFunnel();
+  } catch (e) {
+    $("#funnel-bars").innerHTML = `<div class="text-red-700 py-6 text-center">Error: ${e}</div>`;
+  }
+}
+$("#funnel-refresh").addEventListener("click", () => loadFunnel(true));
+
+function renderFunnel() {
+  if (!FUNNEL_DATA) return;
+  $("#funnel-asof").textContent = `as of ${FUNNEL_DATA.as_of}${FUNNEL_DATA.cached ? " · cached" : ""}`;
+  const wrap = $("#funnel-bars"); clearNode(wrap);
+  const stages = FUNNEL_DATA.stages || [];
+  if (!stages.length) { wrap.appendChild(el("div", {cls: "text-[var(--muted)] py-6 text-center", text: "No funnel data."})); return; }
+  const max = Math.max(...stages.map(s => s.n), 1);
+  const colors = ["#4F7CAC", "#5B89B5", "#67A3AC", "#7BA098"]; // gradient slate→sage
+  stages.forEach((s, i) => {
+    const pct = (s.n / max) * 100;
+    const widthLg = `${Math.max(8, pct)}%`;
+    const row = el("div", {cls: "flex items-center gap-3"}, [
+      el("div", {cls: "w-44 flex-shrink-0"}, [
+        el("div", {cls: "text-[11px] font-semibold", text: s.name}),
+        el("div", {cls: "text-[10px] text-[var(--muted)]", text: s.subtitle || ""}),
+      ]),
+      el("div", {cls: "flex-1 relative h-12 rounded bg-[var(--accent-bg)] overflow-hidden"}, [
+        el("div", {style: {
+          height: "100%", width: widthLg,
+          background: colors[i] || "#94A3B8",
+          opacity: "0.85",
+          display: "flex", alignItems: "center", paddingLeft: "12px",
+          color: "white", fontWeight: "700", fontSize: "16px",
+        }, text: String(s.n)}),
+      ]),
+      el("div", {cls: "w-32 flex-shrink-0 text-[11px] text-right"}, [
+        s.conv_from_prev != null
+          ? el("div", {cls: "font-semibold text-[var(--text)]", text: `${(s.conv_from_prev * 100).toFixed(1)}%`})
+          : el("div", {cls: "text-[var(--muted)]", text: "—"}),
+        s.conv_from_prev != null
+          ? el("div", {cls: "text-[10px] text-[var(--muted)]", text: "from prev"})
+          : null,
+      ]),
+    ]);
+    wrap.appendChild(row);
+  });
+}
+
+// ─── WoW snapshot (Ops PM #3) ───
+async function loadWow(force) {
+  $("#wow-empty").classList.remove("hidden");
+  $("#wow-empty").textContent = "Loading week-over-week…";
+  try {
+    const r = await api("/wow", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    WOW_DATA = d;
+    renderWow();
+  } catch (e) {
+    $("#wow-empty").textContent = `Error: ${e}`;
+  }
+}
+$("#wow-refresh").addEventListener("click", () => loadWow(true));
+$("#wow-copy-md").addEventListener("click", async () => {
+  if (!WOW_DATA) return;
+  try {
+    await navigator.clipboard.writeText(WOW_DATA.markdown || "");
+    $("#wow-copy-md").textContent = "Copied ✓";
+    setTimeout(() => { $("#wow-copy-md").textContent = "Copy customer brief"; }, 1500);
+  } catch (e) { /* noop */ }
+});
+
+function renderWow() {
+  if (!WOW_DATA) return;
+  $("#wow-asof").textContent = `as of ${WOW_DATA.as_of}`;
+  $("#wow-empty").classList.add("hidden");
+  const cards = $("#wow-cards"); clearNode(cards);
+  const m = WOW_DATA.metrics || {};
+  const mk = (label, m) => {
+    const card = el("div", {cls: "stat-card"});
+    card.appendChild(el("div", {cls: "stat-label", text: label}));
+    card.appendChild(el("div", {cls: "stat-value", text: String(m.this_week || 0)}));
+    if (m.delta != null) {
+      const cls = m.delta < 0 ? "down" : "up";
+      const sign = m.delta >= 0 ? "+" : "";
+      const pct = m.pct != null ? ` (${(m.pct * 100).toFixed(0)}%)` : "";
+      card.appendChild(el("div", {cls: `stat-trend ${cls}`, text: `${sign}${m.delta} vs last week${pct}`}));
+    } else if (m.last_week != null) {
+      card.appendChild(el("div", {cls: "stat-trend", text: `prior ${m.last_week}`}));
+    }
+    return card;
+  };
+  cards.appendChild(mk("Throughput · this week", m.throughput || {}));
+  cards.appendChild(mk("Activations · this week", m.activations || {}));
+  // Net moves card
+  const netCard = el("div", {cls: "stat-card"});
+  netCard.appendChild(el("div", {cls: "stat-label", text: "Net moves · this week"}));
+  netCard.appendChild(el("div", {cls: "stat-value", text: `${(m.net_moves?.this_week ?? 0) >= 0 ? '+' : ''}${m.net_moves?.this_week ?? 0}`}));
+  netCard.appendChild(el("div", {cls: "stat-trend", text: `${m.net_moves?.this_week_in ?? 0} in · ${m.net_moves?.this_week_out ?? 0} out`}));
+  cards.appendChild(netCard);
+  // Pipeline depth
+  const depth = el("div", {cls: "stat-card"});
+  depth.appendChild(el("div", {cls: "stat-label", text: "Pipeline depth · now"}));
+  depth.appendChild(el("div", {cls: "stat-value", text: String(m.pipeline_depth?.now || 0)}));
+  cards.appendChild(depth);
+
+  // Show MD body
+  const md = $("#wow-md");
+  md.classList.remove("hidden");
+  md.textContent = WOW_DATA.markdown || "";
+}
+
+// ─── QC defect tab (server-side, query 254728 logic scoped to Thoth) ───
+let QC_DATA = null;
+let QC_SORT_KEY = "pdr", QC_SORT_DIR = "desc";
+let QC_VIEW = "all";  // "all" | "spec" | "sample"
+
+function qcView() {
+  if (!QC_DATA) return null;
+  if (QC_VIEW === "spec")   return {summary: QC_DATA.summary_spec,   per_cb: QC_DATA.per_cb_spec,   per_dim: QC_DATA.per_dimension_spec};
+  if (QC_VIEW === "sample") return {summary: QC_DATA.summary_sample, per_cb: QC_DATA.per_cb_sample, per_dim: QC_DATA.per_dimension_sample};
+  return {summary: QC_DATA.summary, per_cb: QC_DATA.per_cb, per_dim: QC_DATA.per_dimension};
+}
+
+function fmtPdr(v) {
+  if (v == null) return "—";
+  return `${(v * 100).toFixed(0)}%`;
+}
+
+function pdrColor(v) {
+  if (v == null) return "var(--muted)";
+  if (v >= 0.4) return "var(--red-fg)";
+  if (v >= 0.2) return "var(--amber-fg)";
+  return "var(--green-fg)";
+}
+
+async function loadQC(force) {
+  const summaryEl = $("#qc-summary");
+  summaryEl.textContent = "Loading…";
+  try {
+    const r = await api("/qc", { force });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      summaryEl.textContent = `Error: ${j.error || r.statusText}`;
+      return;
+    }
+    QC_DATA = await r.json();
+    renderQC();
+  } catch (e) {
+    summaryEl.textContent = `Error: ${e}`;
+  }
+}
+
+function renderQCSummaryCards() {
+  const v = qcView(); if (!v) return;
+  const s = v.summary || {};
+  const cur = s.current_cycle || "";
+  const pri = s.prior_cycle || "";
+  const cards = [
+    {label: `Cycle PDR · this week`, value: fmtPdr(s.pdr_current_cycle), sub: `${s.n_current_cycle || 0} audits · ${s.defects_current_cycle || 0} defects`, color: pdrColor(s.pdr_current_cycle), small: cur ? `cycle ${cur}` : ""},
+    {label: `Cycle PDR · prior week`, value: fmtPdr(s.pdr_prior_cycle), sub: `${s.n_prior_cycle || 0} audits · ${s.defects_prior_cycle || 0} defects`, color: pdrColor(s.pdr_prior_cycle), small: pri ? `cycle ${pri}` : ""},
+    {label: "Project PDR · 90d", value: fmtPdr(s.project_pdr), sub: `${s.n_audits || 0} audits · ${s.n_defects || 0} defects`, color: pdrColor(s.project_pdr)},
+    {label: "CBs audited · 90d", value: String(s.n_cbs || 0), sub: ""},
+    {label: "Resamples excluded", value: String(s.n_resamples_excluded || 0), sub: "duplicates dropped", small: "rank > 1"},
+    {label: "Cycle starts", value: "Monday PT", sub: "QC cycle = ISO week, Mon-anchored", small: "per query 254728"},
+  ];
+  const c = $("#qc-summary-cards"); clearNode(c);
+  for (const card of cards) {
+    const cd = el("div", {cls: "glass p-3"});
+    cd.appendChild(el("div", {cls: "text-[10px] uppercase tracking-wider text-[var(--muted)]", text: card.label}));
+    const v = el("div", {cls: "text-2xl font-semibold mt-1", text: card.value});
+    if (card.color) v.style.color = card.color;
+    cd.appendChild(v);
+    if (card.sub) cd.appendChild(el("div", {cls: "text-[10px] text-[var(--text-2)] mt-0.5", text: card.sub}));
+    if (card.small) cd.appendChild(el("div", {cls: "text-[9px] text-[var(--muted)] mt-0.5 mono", text: card.small}));
+    c.appendChild(cd);
+  }
+}
+
+function renderQCDimTable() {
+  const v = qcView(); if (!v) return;
+  const dims = v.per_dim || {};
+  const wrap = $("#qc-dim-table"); clearNode(wrap);
+  const t = el("table", {cls: "score"});
+  const thead = el("thead"); const trh = el("tr");
+  ["Dimension", "Audits", "Defects", "PDR"].forEach((h, i) => {
+    trh.appendChild(el("th", {cls: i === 0 ? "" : "num", text: h}));
+  });
+  thead.appendChild(trh); t.appendChild(thead);
+  const tb = el("tbody");
+  const sorted = Object.entries(dims).sort((a, b) => (b[1].pdr || 0) - (a[1].pdr || 0));
+  for (const [dim, info] of sorted) {
+    const tr = el("tr");
+    tr.appendChild(el("td", {text: dim}));
+    tr.appendChild(el("td", {cls: "num", text: String(info.n)}));
+    tr.appendChild(el("td", {cls: "num", text: String(info.defects)}));
+    const pcell = el("td", {cls: "num font-semibold", text: fmtPdr(info.pdr)});
+    pcell.style.color = pdrColor(info.pdr);
+    tr.appendChild(pcell);
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+  wrap.appendChild(t);
+}
+
+function getFilteredQC() {
+  const v = qcView(); if (!v) return [];
+  const q = ($("#qc-filter").value || "").trim().toLowerCase();
+  return (v.per_cb || []).filter(c => {
+    if (!q) return true;
+    return `${c.email} ${c.country} ${c.cb_tag}`.toLowerCase().includes(q);
+  }).sort((a, b) => {
+    let cmp;
+    if (["n", "defects", "n_current_cycle", "defects_current_cycle", "n_prior_cycle", "defects_prior_cycle"].includes(QC_SORT_KEY)) {
+      cmp = (a[QC_SORT_KEY] || 0) - (b[QC_SORT_KEY] || 0);
+    } else if (["pdr", "last_3_pdr", "pdr_current_cycle", "pdr_prior_cycle"].includes(QC_SORT_KEY)) {
+      cmp = (a[QC_SORT_KEY] || -1) - (b[QC_SORT_KEY] || -1);
+    } else {
+      cmp = String(a[QC_SORT_KEY] || "").localeCompare(String(b[QC_SORT_KEY] || ""));
+    }
+    return QC_SORT_DIR === "desc" ? -cmp : cmp;
+  });
+}
+
+function renderQCTable() {
+  const v = qcView(); if (!v) return;
+  const tbody = $("#qc-tbody"); clearNode(tbody);
+  const all = v.per_cb || [];
+  const rows = getFilteredQC();
+  $("#qc-count").textContent = `${rows.length} of ${all.length}`;
+  if (!rows.length) {
+    tbody.appendChild(el("tr", {}, [el("td", {attrs:{colspan:11}, cls:"text-center text-[var(--muted)] py-6", text:"No CBs match"})]));
+    return;
+  }
+  for (const c of rows) {
+    const tr = el("tr");
+    tr.appendChild(el("td", {cls: "text-[11px]", text: c.email || c.cb_tag || "?"}));
+    tr.appendChild(el("td", {cls: "center mono text-[10px]", text: c.country || "?"}));
+    tr.appendChild(el("td", {cls: "num", text: String(c.n)}));
+    tr.appendChild(el("td", {cls: "num", text: String(c.defects)}));
+    const pdrCell = el("td", {cls: "num font-semibold", text: fmtPdr(c.pdr)});
+    pdrCell.style.color = pdrColor(c.pdr);
+    tr.appendChild(pdrCell);
+    const l3Cell = el("td", {cls: "num font-semibold", text: fmtPdr(c.last_3_pdr)});
+    l3Cell.style.color = pdrColor(c.last_3_pdr);
+    tr.appendChild(l3Cell);
+    tr.appendChild(el("td", {cls: "num text-[10px]", text: String(c.n_current_cycle || 0)}));
+    const pdrCur = el("td", {cls: "num font-semibold text-[10px]", text: fmtPdr(c.pdr_current_cycle)});
+    pdrCur.style.color = pdrColor(c.pdr_current_cycle);
+    tr.appendChild(pdrCur);
+    const pdrPri = el("td", {cls: "num text-[10px]", text: fmtPdr(c.pdr_prior_cycle)});
+    pdrPri.style.color = pdrColor(c.pdr_prior_cycle);
+    tr.appendChild(pdrPri);
+    tr.appendChild(el("td", {cls: "mono text-[10px] text-[var(--muted)]", text: (c.last_audit || "").slice(0, 10)}));
+    const dimCell = el("td", {cls: "text-[10px]"});
+    const parts = Object.entries(c.by_dimension || {})
+      .filter(([k, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => `${k}:${v}`);
+    dimCell.textContent = parts.join(" · ") || "—";
+    tr.appendChild(dimCell);
+    tbody.appendChild(tr);
+  }
+}
+
+function renderQCCycleHistory() {
+  if (!QC_DATA) return;
+  const wrap = $("#qc-cycle-history"); clearNode(wrap);
+  const hist = QC_DATA.cycle_history || [];
+  if (!hist.length) {
+    wrap.appendChild(el("div", {cls: "text-[var(--muted)] text-sm py-2", text: "No cycle data."}));
+    return;
+  }
+  const t = el("table", {cls: "score"});
+  const thead = el("thead"); const trh = el("tr");
+  ["Cycle (Mon PT)", "Audits", "Defects", "PDR"].forEach((h, i) => {
+    trh.appendChild(el("th", {cls: i === 0 ? "" : "num", text: h}));
+  });
+  thead.appendChild(trh); t.appendChild(thead);
+  const tb = el("tbody");
+  for (const c of hist) {
+    const tr = el("tr");
+    const isCurrent = QC_DATA.current_cycle && c.cycle_monday === QC_DATA.current_cycle;
+    const cellLabel = el("td", {cls: "mono text-[11px]", text: c.cycle_monday + (isCurrent ? "  (current)" : "")});
+    if (isCurrent) cellLabel.style.fontWeight = "600";
+    tr.appendChild(cellLabel);
+    tr.appendChild(el("td", {cls: "num", text: String(c.n)}));
+    tr.appendChild(el("td", {cls: "num", text: String(c.defects)}));
+    const pcell = el("td", {cls: "num font-semibold", text: fmtPdr(c.pdr)});
+    pcell.style.color = pdrColor(c.pdr);
+    tr.appendChild(pcell);
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+  wrap.appendChild(t);
+}
+
+function renderQC() {
+  const v = qcView(); if (!v) return;
+  const s = v.summary || {};
+  const lbl = QC_VIEW === "all" ? "all" : QC_VIEW;
+  $("#qc-summary").textContent =
+    `[${lbl}] ${s.n_audits || 0} audits · ${s.n_defects || 0} defects · 90d PDR ${fmtPdr(s.project_pdr)} · current cycle ${fmtPdr(s.pdr_current_cycle)}` +
+    (QC_DATA.cached ? " · cached" : "");
+  renderQCSummaryCards();
+  renderQCDimTable();
+  renderQCCycleHistory();
+  renderQCTable();
+}
+
+$$(".qc-view-btn").forEach(b => b.addEventListener("click", () => {
+  QC_VIEW = b.dataset.qcView;
+  $$(".qc-view-btn").forEach(x => x.classList.toggle("active", x === b));
+  renderQC();
+}));
+$$("[data-qc-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.qcSort;
+    if (QC_SORT_KEY === k) QC_SORT_DIR = QC_SORT_DIR === "desc" ? "asc" : "desc";
+    else { QC_SORT_KEY = k; QC_SORT_DIR = "desc"; }
+    renderQCTable();
+  });
+});
+$("#qc-filter").addEventListener("input", renderQCTable);
+$("#qc-refresh").addEventListener("click", () => loadQC(true));
+$("#qc-export").addEventListener("click", () => {
+  if (!QC_DATA) return;
+  downloadCSV(`mas-b_qc_${ts()}.csv`, toCSV(getFilteredQC(), [
+    {key:"email",label:"email"},{key:"country",label:"country"},
+    {key:"n",label:"audits"},{key:"defects",label:"defects"},
+    {key:"pdr",label:"pdr"},{key:"last_3_pdr",label:"last_3_pdr"},
+    {key:"n_current_cycle",label:"n_current_cycle"},{key:"defects_current_cycle",label:"defects_current_cycle"},{key:"pdr_current_cycle",label:"pdr_current_cycle"},
+    {key:"n_prior_cycle",label:"n_prior_cycle"},{key:"pdr_prior_cycle",label:"pdr_prior_cycle"},
+    {key:"last_audit",label:"last_audit"},
+  ]));
+});
+
+// ─── CB Drawer (drill-down) ───
+function openDrawer(uid, snapshotRow) {
+  const dr = $("#cb-drawer");
+  dr.classList.add("open");
+  $("#drawer-cb-tag").textContent = snapshotRow ? (snapshotRow.cb_tag || snapshotRow.email || "") : "";
+  $("#drawer-cb-email").textContent = snapshotRow ? (snapshotRow.email || "") : "";
+  const body = $("#drawer-body"); clearNode(body);
+  body.appendChild(el("div", {cls: "skeleton h-32"}));
+  api(`/cb/${encodeURIComponent(uid)}`)
+    .then(r => r.json())
+    .then(d => renderDrawer(d))
+    .catch(e => { clearNode(body); body.appendChild(el("div", {cls: "text-red-700", text: `Error: ${e}`})); });
+}
+function closeDrawer() { $("#cb-drawer").classList.remove("open"); }
+$("#drawer-close").addEventListener("click", closeDrawer);
+document.querySelector("#cb-drawer .drawer-overlay").addEventListener("click", closeDrawer);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+
+// Compute a CB verdict from the drawer payload + the snapshot row context
+// (Product council "verdict surface" recommendation). Inputs are visible
+// alongside the verdict so the math isn't hidden — see the reasons list.
+function _cbVerdict(d, ctx) {
+  const reasons = [];
+  let score = 0; // -2 (blocked) … 0 (healthy) … +2 (extra positive)
+  const tasks7 = ctx?.tasks_7d || 0;
+  const tasks30 = ctx?.tasks_30d || 0;
+  const courses = ctx?.courses_passed || 0;
+  const courseTotal = ctx?.courses_total || 0;
+  const dSince = _daysSince(ctx?.last_activity);
+  const tags = (d.tags || []).map(t => String(t).toLowerCase());
+  const BAD = ["thoth_bad_quality", "thoth_onboarding_failed", "thoth_rebirth_failed"];
+  const hasBadTag = tags.some(t => BAD.some(b => t.includes(b)));
+  if (hasBadTag) { score -= 2; reasons.push("flagged tag (quality/onboarding)"); }
+  if (ctx?.is_primary_project && tasks7 === 0 && dSince > 5) { score -= 1; reasons.push(`Thoth-primary idle ${Math.round(dSince)}d`); }
+  if (tasks7 >= 10 && courseTotal > 0 && courses < courseTotal) { score -= 1; reasons.push(`courses incomplete (${courses}/${courseTotal})`); }
+  if (tasks30 > 0 && tasks7 === 0) { score -= 1; reasons.push("active 30d but silent 7d"); }
+  if (tasks7 >= 10 && !hasBadTag) { score += 1; reasons.push(`high throughput (${tasks7} tasks 7d)`); }
+  let verdict, cls;
+  if (score <= -2) { verdict = "Blocked"; cls = "badge-FAIL"; }
+  else if (score === -1) { verdict = "At-risk"; cls = "badge-MINOR"; }
+  else if (score === 0 && reasons.length === 0) { verdict = "Healthy"; cls = "badge-PASS"; }
+  else if (score === 0) { verdict = "Watch"; cls = "badge-MINOR"; }
+  else { verdict = "Healthy"; cls = "badge-PASS"; }
+  return { verdict, cls, reasons, score };
+}
+
+function renderDrawer(d) {
+  const body = $("#drawer-body"); clearNode(body);
+
+  // ── Verdict card (computed from current snapshot context) ──
+  // Look up the CB in the snapshot to get tasks_7d / tasks_30d / tags, etc.
+  const ctx = (SNAPSHOT && SNAPSHOT.cbs || []).find(c => c.user_id === d.user_id) || {};
+  const v = _cbVerdict(d, ctx);
+  const verdictCard = el("section", {cls: "glass p-4"}, [
+    el("div", {cls: "flex items-baseline justify-between mb-2"}, [
+      el("div", {cls: "text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold", text: "Status"}),
+      el("span", {cls: `pill ${v.cls}`, text: v.verdict.toUpperCase()}),
+    ]),
+    el("div", {cls: "flex items-baseline gap-3 text-[12px] mt-1"}, [
+      el("span", {cls: "text-[var(--text)]"}, [
+        el("span", {cls: "font-semibold", text: String(ctx.tasks_7d || 0)}),
+        el("span", {cls: "text-[var(--muted)]", text: " tasks 7d · "}),
+        el("span", {cls: "font-semibold", text: String(ctx.tasks_30d || 0)}),
+        el("span", {cls: "text-[var(--muted)]", text: " 30d · "}),
+        el("span", {cls: "font-semibold", text: `${ctx.courses_passed || 0}/${ctx.courses_total || 0}`}),
+        el("span", {cls: "text-[var(--muted)]", text: " courses"}),
+      ]),
+    ]),
+    v.reasons.length
+      ? el("ul", {cls: "mt-2 space-y-1"}, v.reasons.map(r => el("li", {cls: "text-[11px] text-[var(--text-2)]"}, [
+          el("span", {cls: "text-[var(--muted)]", text: "• "}),
+          el("span", {text: r}),
+        ])))
+      : el("div", {cls: "text-[11px] text-[var(--muted)] mt-2", text: "No flags. Standard activity profile."}),
+  ]);
+  body.appendChild(verdictCard);
+
+  // Profile section
+  const profile = el("section", {cls: "glass p-4"}, [
+    el("div", {cls: "text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold", text: "Profile"}),
+    el("div", {cls: "grid grid-cols-2 gap-2 mt-2 text-[12px]"}, [
+      el("div", {}, [el("span", {cls: "text-[var(--muted)]", text: "Country: "}), el("span", {cls: "country-pill", text: d.country || "—"})]),
+      el("div", {}, [el("span", {cls: "text-[var(--muted)]", text: "Tier: "}), d.tier ? el("span", {cls: `tier-pill ${tierClass(d.tier)}`, text: d.tier}) : el("span", {text: "—"})]),
+      el("div", {cls: "col-span-2"}, [el("span", {cls: "text-[var(--muted)]", text: "Name: "}), el("span", {text: d.name || "—"})]),
+      el("div", {cls: "col-span-2"}, [el("span", {cls: "text-[var(--muted)]", text: "Email: "}), el("span", {cls: "mono text-[11px]", text: d.email || "—"})]),
+      el("div", {cls: "col-span-2"}, [el("span", {cls: "text-[var(--muted)]", text: "Discourse: "}), el("span", {cls: "mono text-[11px]", text: d.discourse_id || "—"})]),
+    ]),
+    d.tags && d.tags.length ? el("details", {cls: "mt-2"}, [
+      el("summary", {cls: "text-[10px] text-[var(--muted)]", text: ` ${d.tags.length} tag${d.tags.length===1?'':'s'} (resolved names)`}),
+      el("div", {cls: "flex flex-wrap gap-1 mt-2"}, d.tags.map(t => el("span", {cls: "pill", style: {background: "var(--accent-bg)", color: "var(--text-2)"}, text: t}))),
+    ]) : null,
+  ]);
+  body.appendChild(profile);
+
+  // Recent attempts
+  if (d.recent_attempts && d.recent_attempts.length) {
+    const att = el("section", {cls: "glass p-4"}, [
+      el("div", {cls: "flex items-baseline justify-between mb-2"}, [
+        el("div", {cls: "text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold", text: `Recent attempts (${d.recent_attempts.length})`}),
+        el("span", {cls: "text-[10px] text-[var(--muted)]", text: "click to lint"}),
+      ]),
+      el("div", {cls: "space-y-1"}, d.recent_attempts.map(at => el("a", {
+        cls: "block px-2 py-1.5 rounded hover:bg-[var(--accent-bg)] flex items-baseline gap-2 text-[11px]",
+        attrs: {
+          href: `https://goldcheckervercel.vercel.app/?attempt_id=${encodeURIComponent(at.attempt_id)}`,
+          target: "_blank", rel: "noopener",
+        },
+      }, [
+        el("span", {cls: "mono text-[10px] text-[var(--muted)] w-32 flex-shrink-0", text: at.attempted_at}),
+        at.layer ? el("span", {cls: "pill badge-INFO", text: `L${at.layer}`}) : el("span", {cls: "text-[var(--muted)]", text: "—"}),
+        el("span", {cls: "mono", text: at.attempt_id.slice(-8)}),
+        el("span", {cls: "ml-auto text-[var(--muted)]", text: at.review_status || ""}),
+      ]))),
+    ]);
+    body.appendChild(att);
+  }
+
+  // Courses
+  if (d.courses && d.courses.length) {
+    const co = el("section", {cls: "glass p-4"}, [
+      el("div", {cls: "text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold mb-2", text: `Courses (${d.courses.length})`}),
+      el("div", {cls: "space-y-1"}, d.courses.map(c => el("div", {cls: "flex items-baseline gap-2 text-[11px] py-0.5"}, [
+        el("span", {cls: "flex-1 truncate", text: c.name || "—"}),
+        c.status ? el("span", {cls: `pill ${c.status === 'pass' ? 'badge-PASS' : 'badge-MINOR'}`, text: c.status}) : null,
+        el("span", {cls: "mono text-[10px] text-[var(--muted)]", text: c.completed_at || ""}),
+        c.rating ? el("span", {cls: "text-[10px] text-[var(--bookcloth)]", text: `★${c.rating}`}) : null,
+      ]))),
+    ]);
+    body.appendChild(co);
+  }
+
+  // Project history
+  if (d.history && d.history.length) {
+    const hist = el("section", {cls: "glass p-4"}, [
+      el("div", {cls: "text-[10px] uppercase tracking-wider text-[var(--muted)] font-semibold mb-2", text: `Project history (${d.history.length} events, last 180d)`}),
+      el("div", {cls: "space-y-1"}, d.history.map(h => el("div", {cls: "flex items-baseline gap-2 text-[11px] py-0.5"}, [
+        el("span", {cls: "mono text-[10px] text-[var(--muted)] w-32 flex-shrink-0", text: h.ts}),
+        el("span", {cls: `pill ${h.kind === 'ASSIGN' ? 'badge-PASS' : 'badge-MINOR'}`, text: h.kind}),
+        el("span", {cls: "text-[var(--text)]", text: h.assignment_type || ""}),
+        h.capacity_req ? el("span", {cls: "mono text-[10px]", text: h.capacity_req}) : null,
+      ]))),
+    ]);
+    body.appendChild(hist);
+  }
+}
+
+// ─── CSV export helpers ───
+function toCSV(rows, columns) {
+  const escape = (v) => {
+    if (v == null) return "";
+    const s = String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = columns.map(c => escape(c.label)).join(",");
+  const body = rows.map(r => columns.map(c => escape(r[c.key])).join(",")).join("\n");
+  return header + "\n" + body + "\n";
+}
+function downloadCSV(filename, csvText) {
+  const blob = new Blob([csvText], {type: "text/csv;charset=utf-8;"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function ts() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+$("#cb-export").addEventListener("click", () => {
+  if (!SNAPSHOT) return;
+  const rows = SNAPSHOT.cbs.filter(passesFilter).sort(compare);
+  downloadCSV(`mas-b_cbs_${ts()}.csv`, toCSV(rows, [
+    {key:"cb_tag",label:"cb_tag"},{key:"email",label:"email"},{key:"country",label:"country"},
+    {key:"tier",label:"tier"},{key:"is_primary_project",label:"thoth_primary"},
+    {key:"tasks_7d",label:"tasks_7d"},{key:"tasks_30d",label:"tasks_30d"},
+    {key:"courses_passed",label:"courses_passed"},{key:"courses_total",label:"courses_total"},
+    {key:"activated_at",label:"activated_at"},{key:"last_activity",label:"last_activity"},
+  ]));
+});
+$("#mv-export").addEventListener("click", () => {
+  downloadCSV(`mas-b_movements_${ts()}.csv`, toCSV(getFilteredMovements(), [
+    {key:"when",label:"when"},{key:"type",label:"type"},{key:"cb_tag",label:"cb_tag"},
+    {key:"email",label:"email"},{key:"country",label:"country"},{key:"tier",label:"tier"},
+    {key:"details",label:"details"},{key:"by",label:"by"},
+  ]));
+});
+$("#ua-export").addEventListener("click", () => {
+  downloadCSV(`mas-b_unassignments_${ts()}.csv`, toCSV(getFilteredUnassigns(), [
+    {key:"unassigned_at",label:"unassigned_at"},{key:"cb_tag",label:"cb_tag"},{key:"email",label:"email"},
+    {key:"country",label:"country"},{key:"tier",label:"tier"},{key:"assigned_at",label:"assigned_at"},
+    {key:"days_active",label:"days_active"},{key:"assignment_type",label:"assignment_type"},
+    {key:"capacity_req",label:"capacity_req"},{key:"moved_away_by",label:"moved_away_by"},
+    {key:"last_activity",label:"last_activity_on_thoth"},{key:"tasks_30d",label:"tasks_30d"},{key:"courses",label:"courses_passed_total"},
+  ]));
+});
+$("#rv-export").addEventListener("click", () => {
+  downloadCSV(`mas-b_reviewers_${ts()}.csv`, toCSV(getFilteredReviewers(), [
+    {key:"email",label:"email"},{key:"country",label:"country"},
+    {key:"is_fte",label:"is_fte"},{key:"permed_at",label:"permed_at"},
+    {key:"permed_l0",label:"permed_l0"},{key:"permed_l10",label:"permed_l10"},{key:"permed_l12",label:"permed_l12"},
+    {key:"disabled",label:"disabled"},{key:"suspended",label:"suspended"},
+    {key:"l0_total",label:"l0_total"},{key:"l0_30d",label:"l0_30d"},{key:"l0_7d",label:"l0_7d"},{key:"l0_last",label:"l0_last"},
+    {key:"l10_total",label:"l10_total"},{key:"l10_30d",label:"l10_30d"},{key:"l10_last",label:"l10_last"},
+    {key:"l12_total",label:"l12_total"},{key:"l12_30d",label:"l12_30d"},{key:"l12_last",label:"l12_last"},
+    {key:"attempt_total",label:"attempt_total"},{key:"attempt_30d",label:"attempt_30d"},{key:"attempt_last",label:"attempt_last"},
+  ]));
+});
+$("#as-export").addEventListener("click", () => {
+  downloadCSV(`mas-b_assignments_${ts()}.csv`, toCSV(getFilteredAssigns(), [
+    {key:"assigned_at",label:"assigned_at"},{key:"cb_tag",label:"cb_tag"},{key:"email",label:"email"},
+    {key:"country",label:"country"},{key:"tier",label:"tier"},{key:"assignment_type",label:"assignment_type"},
+    {key:"capacity_req",label:"capacity_req"},{key:"assigned_by",label:"assigned_by"},
+    {key:"status",label:"status"},{key:"days_elapsed",label:"days_elapsed"},
+    {key:"onboarding",label:"onboarding"},{key:"first_active_at",label:"first_active_at"},
+    {key:"last_activity",label:"last_activity"},{key:"tasks_30d",label:"tasks_30d"},{key:"courses",label:"courses_passed_total"},
+  ]));
+});
+$("#ssot-export").addEventListener("click", () => {
+  downloadCSV(`mas-b_ssot_${ts()}.csv`, toCSV(getFilteredSSOT(), [
+    {key:"email",label:"email"},{key:"name",label:"name"},{key:"country",label:"country"},
+    {key:"tag",label:"tag"},{key:"is_reviewer",label:"is_reviewer"},{key:"squad",label:"squad"},
+    {key:"direct_assigned_project",label:"direct_assigned_project"},{key:"chosen_project",label:"chosen_project"},
+    {key:"qc_n",label:"qc_n"},{key:"qc_pdr",label:"qc_pdr"},{key:"last_3_pdr",label:"last_3_pdr"},
+    {key:"tp_l7d",label:"tp_l7d"},{key:"tp_d6",label:"tp_d6"},{key:"tp_d5",label:"tp_d5"},
+    {key:"tp_d4",label:"tp_d4"},{key:"tp_d3",label:"tp_d3"},{key:"tp_d2",label:"tp_d2"},
+    {key:"tp_d1",label:"tp_d1"},{key:"tp_d0",label:"tp_d0"},{key:"avg_tp",label:"avg_tp"},
+    {key:"active_rate",label:"active_rate"},{key:"discourse_id",label:"discourse_id"},{key:"contributor_id",label:"contributor_id"},
+  ]));
+});
+
+// ─── Snapshot loader + auto-refresh ───
+function rerenderAll() {
+  if (!SNAPSHOT) return;
+  renderDigest();
+  renderReauditShortlist();
+  renderPipeline(SNAPSHOT.pipeline);
+  renderTierComposition();
+  setSortIndicators();
+  renderScorecard();
+  renderAssigns();
+  renderUnassigns();
+  renderReviewers();
+  renderMovements();
+  renderEvents();
+  updateTabCounts();
+  // Pipeline tab also shows layer-flow chart — fetch on first load.
+  if (!LAYERFLOW_DATA) loadLayerFlow(false);
+  if (!LAYER_AHT_DATA) loadLayerAHT(false);
+}
+
+async function loadSnapshot(force) {
+  $("#error").classList.add("hidden");
+  try {
+    const r = await api("/snapshot", { force });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    SNAPSHOT = d;
+    $("#as-of").textContent = `as of ${d.as_of}${d.cached ? " · cached" : ` · fresh ${d.elapsed_ms}ms`}`;
+    rerenderAll();
+  } catch (e) {
+    $("#error").textContent = String(e);
+    $("#error").classList.remove("hidden");
+  }
+}
+$("#refresh-btn").addEventListener("click", () => loadSnapshot(true));
+$("#auto-refresh").addEventListener("change", (e) => {
+  if (e.target.checked) {
+    AUTO_REFRESH_TIMER = setInterval(() => loadSnapshot(false), 60000);
+  } else {
+    if (AUTO_REFRESH_TIMER) clearInterval(AUTO_REFRESH_TIMER);
+    AUTO_REFRESH_TIMER = null;
+  }
+});
+
+// Keyboard shortcuts: / focus search, Esc close drawer/blur
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+    e.preventDefault();
+    $("#global-search").focus();
+  }
+  if (e.key === "Escape" && document.activeElement.tagName === "INPUT") {
+    document.activeElement.blur();
+  }
+});
+
+// ─── Project loader (navbar input + localStorage) ───
+async function loadProjectInfo() {
+  if (!hasProjectId()) return;
+  try {
+    const r = await api("/project-info");
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    PROJECT_INFO = d;
+    const nameEl = $("#project-name");
+    if (nameEl) {
+      const customer = d.customer ? ` · ${d.customer}` : "";
+      const layers = (d.layers || []).map(l => `L${l}`).join(" → ");
+      nameEl.textContent = `${d.name || d.project_id}${customer}${layers ? `  [${layers}]` : ""}`;
+      nameEl.title = `project_id: ${d.project_id}`;
+    }
+  } catch (e) {
+    const nameEl = $("#project-name");
+    if (nameEl) nameEl.textContent = `Error: ${e.message}`;
+  }
+}
+
+async function applyProjectId(pid) {
+  pid = (pid || "").trim().toLowerCase();
+  if (!_OBJID_RE.test(pid)) {
+    alert("project_id must be a 24-char lowercase hex string");
+    return;
+  }
+  setProjectId(pid);
+  // Wipe state on project switch so we don't render stale data from the previous project.
+  SNAPSHOT = SSOT_DATA = TRENDS_DATA = COHORT_DATA = STUCK_DATA = null;
+  LAYERFLOW_DATA = LAYER_AHT_DATA = FUNNEL_DATA = WOW_DATA = null;
+  if (typeof QC_DATA !== "undefined") QC_DATA = null;
+  if (typeof REPORTING_DATA !== "undefined") REPORTING_DATA = null;
+  await loadProjectInfo();
+  await loadSnapshot(true);
+}
+
+$("#project-load-btn").addEventListener("click", () => {
+  applyProjectId($("#project-id-input").value);
+});
+$("#project-id-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") applyProjectId(e.target.value);
+});
+
+// Initial paint
+(async () => {
+  // Restore last-used project_id from localStorage; if none, prompt via the input.
+  const stored = getProjectId();
+  if (stored) {
+    $("#project-id-input").value = stored;
+    await loadProjectInfo();
+    await loadSnapshot(false);
+  } else {
+    $("#project-name").textContent = "← paste a project_id to begin";
+    $("#project-id-input").focus();
+  }
+})();
+</script>
+</body>
+</html>
