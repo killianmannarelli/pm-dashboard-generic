@@ -1,12 +1,9 @@
 {
   "version": 2,
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index" }
+  "builds": [
+    { "src": "api/index.py", "use": "@vercel/python", "config": { "memory": 1024, "maxLambdaSize": "15mb" } }
   ],
-  "functions": {
-    "api/index.py": {
-      "memory": 1024,
-      "maxDuration": 60
-    }
-  }
+  "routes": [
+    { "src": "/(.*)", "dest": "/api/index" }
+  ]
 }
